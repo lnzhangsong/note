@@ -2,6 +2,7 @@
   "name": "craft-web",
   "private": true,
   "version": "0.1.0",
+  "type": "module",
   "packageManager": "pnpm@12.31.0",
   "scripts": {
     "dev": "PORT=8789 WEB_DEV_PORT=8788 CW_API_TARGET=http://127.0.0.1:8789 pnpm --parallel --filter ./server --filter ./web dev",
@@ -11,6 +12,10 @@
     "start": "pnpm --filter ./server start",
     "check:links": "pnpm --filter ./server check:links",
     "typecheck": "pnpm --filter ./web exec tsc -b --pretty false && pnpm --filter ./server exec tsc -p tsconfig.json --noEmit",
-    "test": "pnpm --filter ./web test && pnpm --filter ./server test"
+    "test": "pnpm --filter ./web test && pnpm --filter ./server test",
+    "test:e2e": "node --test e2e/*.test.ts"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
   }
 }

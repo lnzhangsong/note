@@ -1,0 +1,166 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PASSWORD = 'e2e-password';
+let dataDir = '';
+let base = '';
+let server: ChildProcess | null = null;
+let browser: Browser | null = null;
+let context: BrowserContext | null = null;
+let page: Page | null = null;
+const pageErrors: string[] = [];
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+async function waitHealth() {
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    try { const res = await fetch(base + '/api/health'); if (res.ok) return; } catch { /* starting */ }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error('server did not become ready');
+}
+
+async function createDoc(title: string, blocks: any[]) {
+  const spaces = await (await context!.request.get(base + '/api/spaces')).json();
+  const res = await context!.request.post(base + '/api/documents', { data: { title, spaceId: spaces[0].id, blocks } });
+  assert.equal(res.status(), 201);
+  return await res.json();
+}
+
+before(async () => {
+  assert.ok(fs.existsSync(path.join(ROOT, 'server', 'dist', 'index.js')), 'run pnpm build before e2e');
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'craft-web-e2e-'));
+  const port = await freePort();
+  base = `http://127.0.0.1:${port}`;
+  server = spawn(process.execPath, ['server/dist/index.js'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dataDir, APP_PASSWORD: PASSWORD, WEB_DIST: path.join(ROOT, 'web', 'dist') },
+    stdio: 'ignore',
+  });
+  await waitHealth();
+  browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chrome', headless: true });
+  context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  page = await context.newPage();
+  page.on('pageerror', (err) => pageErrors.push(String(err)));
+  await page.goto(base + '/');
+  await page.fill('input[type="password"]', PASSWORD);
+  await page.click('button[type="submit"]');
+  await page.waitForSelector('.sidebar', { timeout: 15000 });
+});
+
+after(async () => {
+  await browser?.close();
+  if (server && server.exitCode === null) {
+    server.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 200));
+    if (server.exitCode === null) server.kill('SIGKILL');
+  }
+  if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+test('login lands on gallery and loads the document library', async () => {
+  await page!.waitForSelector('.gallery-title', { timeout: 10000 });
+  assert.match(await page!.locator('.gallery-title').innerText(), /所有文档/);
+  const hasGalleryChunk = await page!.evaluate(() => performance.getEntriesByType('resource').some((r) => /DocGallery-.*\.js/.test(r.name)));
+  assert.equal(hasGalleryChunk, true);
+  const hasEditorChunk = await page!.evaluate(() => performance.getEntriesByType('resource').some((r) => /EditorPane-.*\.js/.test(r.name)));
+  assert.equal(hasEditorChunk, false, 'editor chunk should be lazy-loaded only on doc route');
+});
+
+test('deep link, link menu edit, child navigation and browser history', async () => {
+  const child = await createDoc('E2E 子页', [{ id: 'e2e-c1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '子页正文', styles: {} }], children: [] }]);
+  const parent = await createDoc('E2E 父页', [
+    { id: 'e2e-p1', type: 'paragraph', props: {}, content: [
+      { type: 'text', text: '访问 ', styles: {} },
+      { type: 'link', href: 'https://example.com/orig', content: [{ type: 'text', text: '示例链接', styles: {} }] },
+    ], children: [] },
+    { id: 'e2e-p2', type: 'pageLink', props: { docId: child.id, title: child.title, icon: '📄' }, children: [] },
+  ]);
+
+  await page!.goto(base + '/doc/' + parent.id);
+  await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 父页'), undefined, { timeout: 10000 });
+  await page!.reload();
+  await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 父页'), undefined, { timeout: 10000 });
+  assert.equal(new URL(page!.url()).pathname, '/doc/' + parent.id);
+
+  const linkSel = 'a[data-inline-content-type="link"]';
+  await page!.waitForSelector(linkSel, { timeout: 10000 });
+  const pagesBefore = context!.pages().length;
+  await page!.click(linkSel);
+  await page!.waitForSelector('.cw-link-menu', { timeout: 3000 });
+  assert.equal(context!.pages().length, pagesBefore, 'external link click must not open a new tab');
+  assert.match(await page!.locator('.cw-link-menu').innerText(), /编辑链接/);
+
+  await page!.click('.cw-link-menu .cw-link-edit-btn:not(.cw-link-remove)');
+  await page!.fill('.cw-link-edit input', 'https://example.com/edited');
+  await page!.click('.cw-link-edit button');
+  await page!.waitForSelector('.cw-link-menu', { state: 'hidden', timeout: 3000 });
+  await page!.waitForFunction(() => document.querySelector('a[data-inline-content-type="link"]')?.getAttribute('href') === 'https://example.com/edited', undefined, { timeout: 4000 });
+  await page!.waitForTimeout(1300);
+  const saved = await (await context!.request.get(base + '/api/documents/' + parent.id)).json();
+  const savedParagraph = saved.blocks.find((b: any) => b.id === 'e2e-p1');
+  assert.equal(savedParagraph.content.find((c: any) => c.type === 'link').href, 'https://example.com/edited');
+
+  await page!.click('.cw-pagelink-card');
+  await page!.waitForFunction((cid) => location.pathname === '/doc/' + cid && document.querySelector('.doc-title-input')?.value?.includes('E2E 子页'), child.id, { timeout: 8000 });
+  assert.match(await page!.locator('.parent-back-btn').innerText(), /返回父页/);
+  assert.match(await page!.locator('.breadcrumb.has-parent').innerText(), /E2E 父页/);
+  await page!.click('.parent-back-btn');
+  await page!.waitForFunction((pid) => location.pathname === '/doc/' + pid, parent.id, { timeout: 8000 });
+  await page!.goBack();
+  await page!.waitForFunction((cid) => location.pathname === '/doc/' + cid, child.id, { timeout: 8000 });
+  await page!.goForward();
+  await page!.waitForFunction((pid) => location.pathname === '/doc/' + pid, parent.id, { timeout: 8000 });
+});
+
+test('block layout persists after reload and custom-color stub is gone', async () => {
+  const doc = await createDoc('E2E 布局页', [{ id: 'e2e-l1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '布局测试段落', styles: {} }], children: [] }]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 布局页'), undefined, { timeout: 10000 });
+  await page!.waitForSelector('.bn-block-outer[data-id="e2e-l1"]', { timeout: 10000 });
+  await page!.click('.bn-inline-content');
+  await page!.click('.tool-capsule .capsule-text');
+  await page!.waitForSelector('button[title="大布局"]', { timeout: 5000 });
+  assert.equal(await page!.locator('.fmt-color-custom').count(), 0);
+  await page!.click('button[title="大布局"]');
+  await page!.waitForFunction(() => document.querySelector('.bn-block-outer[data-id="e2e-l1"]')?.getAttribute('data-cw-layout') === 'large', undefined, { timeout: 5000 });
+  await page!.waitForTimeout(1300);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.equal(saved.blocks.find((b: any) => b.id === 'e2e-l1').props.layout, 'large');
+  await page!.reload();
+  await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 布局页'), undefined, { timeout: 10000 });
+  await page!.waitForFunction(() => document.querySelector('.bn-block-outer[data-id="e2e-l1"]')?.getAttribute('data-cw-layout') === 'large', undefined, { timeout: 5000 });
+});
+
+test('theme can follow the operating system preference', async () => {
+  await page!.goto(base + '/');
+  await page!.waitForSelector('.sb-theme-btn', { timeout: 10000 });
+  // Default dark -> light -> system
+  await page!.click('.sb-theme-btn');
+  await page!.click('.sb-theme-btn');
+  assert.equal(await page!.evaluate(() => localStorage.getItem('cw-theme')), 'system');
+  await page!.emulateMedia({ colorScheme: 'light' });
+  await page!.waitForFunction(() => document.documentElement.dataset.theme === 'light', undefined, { timeout: 3000 });
+  await page!.emulateMedia({ colorScheme: 'dark' });
+  await page!.waitForFunction(() => document.documentElement.dataset.theme === 'dark', undefined, { timeout: 3000 });
+  assert.deepEqual(pageErrors, []);
+});
