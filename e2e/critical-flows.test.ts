@@ -458,3 +458,35 @@ test('backup can be restored from the modal and rolls back later changes', async
   assert.ok(!docs.some((d: any) => d.id === after.id), 'documents created after the backup are rolled back');
   assert.ok(await page!.locator('.sidebar').count() > 0, 'session should still be valid after restore');
 });
+
+test('HTML export downloads the rendered document and print mode hides app chrome', async () => {
+  const doc = await createDoc('E2E 导出文档', [
+    { id: 'e2e-x1', type: 'heading', props: { level: 2 }, content: [{ type: 'text', text: '导出标题' }], children: [] },
+    { id: 'e2e-x2', type: 'paragraph', props: {}, content: [{ type: 'text', text: '导出正文', styles: { bold: true } }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 导出文档'), undefined, { timeout: 10000 });
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.click('button[title="信息"]');
+  await page!.waitForSelector('.panel-action:has-text("导出 HTML")', { timeout: 5000 });
+  const [download] = await Promise.all([
+    page!.waitForEvent('download'),
+    page!.click('.panel-action:has-text("导出 HTML")'),
+  ]);
+  const filePath = await download.path();
+  assert.ok(filePath, 'download should produce a file');
+  const html = fs.readFileSync(filePath, 'utf8');
+  assert.match(html, /<h2>导出标题<\/h2>/);
+  assert.match(html, /<strong>导出正文<\/strong>/);
+  assert.match(html, /E2E 导出文档/);
+  assert.match(html, /<!doctype html>/i);
+  await page!.emulateMedia({ media: 'print' });
+  const display = await page!.evaluate(() => ({
+    sidebar: getComputedStyle(document.querySelector('.sidebar') as Element).display,
+    topbar: document.querySelector('.doc-topbar') ? getComputedStyle(document.querySelector('.doc-topbar') as Element).display : null,
+  }));
+  assert.equal(display.sidebar, 'none');
+  assert.equal(display.topbar, 'none');
+  await page!.emulateMedia({ media: 'screen' });
+  assert.ok(await page!.locator('.panel-action:has-text("打印 / 导出 PDF")').count() > 0, 'print/PDF action should be available');
+});

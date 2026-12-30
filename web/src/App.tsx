@@ -993,6 +993,16 @@ export default function App() {
   };
 
   const onPickFile = () => fileRef.current?.click();
+  const exportHtml = () => {
+    if (!doc) return;
+    const a = document.createElement('a');
+    a.href = '/api/documents/' + encodeURIComponent(doc.id) + '/export/html';
+    a.download = `${safeName(doc.title || '未命名文档')}.html`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+
 
   const importZip = async (f: File) => {
     let entries: Record<string, Uint8Array>;
@@ -1441,6 +1451,8 @@ export default function App() {
                         <button className='panel-action' onClick={() => void copyDoc()}><Copy size={15} /> 复制文档</button>
                         <button className='panel-action' onClick={exportMarkdown}><Download size={15} /> 导出 Markdown</button>
                         <button className='panel-action' onClick={exportJson}><Download size={15} /> 导出 JSON</button>
+                        <button className='panel-action' onClick={exportHtml}><Download size={15} /> 导出 HTML</button>
+                        <button className='panel-action' onClick={() => window.print()}><FileText size={15} /> 打印 / 导出 PDF</button>
                         <button className='panel-action' onClick={() => void openVersions()}><History size={15} /> 版本历史</button>
                         <button className='panel-action danger' onClick={() => void deleteDoc()}><Trash2 size={15} /> 删除文档</button>
                         <div className='panel-hint'>对比 Craft：作者 / 备份 / 文档审查（语法、结构、语气、清晰度）等未提供。</div>

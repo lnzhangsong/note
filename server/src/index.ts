@@ -12,6 +12,7 @@ import { craftToDocument } from './craftImport.js';
 import { loadSeedDocs } from './seed.js';
 import { localizeBlockAssets, localizeUrl } from './assets.js';
 import { fetchLinkPreview } from './linkPreview.js';
+import { renderDocumentHtml } from './htmlExport.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_ROOT = path.resolve(__dirname, '..');
@@ -866,6 +867,30 @@ async function main() {
     }
   });
 
+  app.get('/api/documents/:id/export/html', { preHandler: requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const row = db.prepare('SELECT * FROM documents WHERE id = ? AND deleted_at = 0').get(id) as unknown as DocRow | undefined;
+    if (!row) return reply.code(404).send({ error: 'not found' });
+    let blocks: any[] = [];
+    try { const parsed = JSON.parse(row.blocks || '[]'); if (Array.isArray(parsed)) blocks = parsed; } catch { /* ignore */ }
+    let pageStyle: Record<string, string> = {};
+    try { pageStyle = JSON.parse(row.page_style || '{}'); } catch { /* ignore */ }
+    const html = renderDocumentHtml({ title: row.title || '未命名文档', icon: row.icon, pageStyle, blocks }, {
+      resolveImage: (url: string) => {
+        const matched = /^\/uploads\/([A-Za-z0-9._-]+)(?:\?.*)?$/.exec(url);
+        if (!matched) return url;
+        try {
+          const file = matched[1];
+          const ext = path.extname(file).toLowerCase();
+          return 'data:' + (MIME[ext] || 'application/octet-stream') + ';base64,' + fs.readFileSync(path.join(UPLOADS_DIR, file)).toString('base64');
+        } catch { return url; }
+      },
+    });
+    const name = (row.title || '未命名文档').replace(/[\\/:*?"<>|]/g, '_').trim() || 'document';
+    reply.header('Content-Type', 'text/html; charset=utf-8');
+    reply.header('Content-Disposition', `attachment; filename="document.html"; filename*=UTF-8''${encodeURIComponent(name + '.html')}`);
+    return reply.send(html);
+  });
   app.get('/api/documents/:id/versions', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const row = db.prepare('SELECT 1 FROM documents WHERE id = ? AND deleted_at = 0').get(id);

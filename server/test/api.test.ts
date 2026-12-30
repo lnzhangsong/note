@@ -317,3 +317,47 @@ test('backup restore rolls back data, keeps the session and creates a safety bac
   assert.equal(badUp.status, 400);
   assert.ok((await api('/api/documents')).body.some((d: any) => d.id === after.body.id));
 });
+
+test('HTML export renders formatted blocks, escapes markup and inlines local images', async () => {
+  const spaces = await api('/api/spaces');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const fd = new FormData();
+  fd.append('file', new Blob([png], { type: 'image/png' }), 'pixel.png');
+  const upRes = await fetch(base + '/api/uploads', { method: 'POST', headers: { cookie }, body: fd });
+  assert.equal(upRes.status, 200);
+  const uploaded: any = await upRes.json();
+  const doc = await api('/api/documents', { body: { title: '导出 <测试> & 文档', spaceId: spaces.body[0].id, icon: '📖', pageStyle: { 'doc-color': '#1f1f1f' }, blocks: [
+    { id: 'x-h1', type: 'heading', props: { level: 2 }, content: [{ type: 'text', text: '标题' }], children: [] },
+    { id: 'x-p1', type: 'paragraph', props: {}, content: [
+      { type: 'text', text: '粗体', styles: { bold: true } },
+      { type: 'text', text: ' 与 <script>alert(1)</script> ', styles: {} },
+      { type: 'link', href: 'https://example.com/a?x=1&y=2', content: [{ type: 'text', text: '链接', styles: {} }] },
+      { type: 'link', href: 'javascript:alert(1)', content: [{ type: 'text', text: '坏链接', styles: {} }] },
+    ], children: [] },
+    { id: 'x-t1', type: 'checkListItem', props: { checked: true }, content: [{ type: 'text', text: '已完成任务' }], children: [] },
+    { id: 'x-tab', type: 'table', props: {}, content: { type: 'tableContent', rows: [{ cells: [{ type: 'tableCell', content: [{ type: 'text', text: '单元格' }], props: {} }] }] }, children: [] },
+    { id: 'x-img', type: 'image', props: { url: uploaded.url, caption: '像素' }, children: [] },
+    { id: 'x-page', type: 'pageLink', props: { docId: 'x-child', title: '子页', description: '说明' }, children: [] },
+  ] } });
+  const res = await fetch(base + '/api/documents/' + doc.body.id + '/export/html', { headers: { cookie } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type') || '', /text\/html/);
+  assert.match(res.headers.get('content-disposition') || '', /attachment/);
+  const html = await res.text();
+  assert.match(html, /<h2>标题<\/h2>/);
+  assert.match(html, /<strong>粗体<\/strong>/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.ok(!html.includes('<script>alert(1)</script>'), 'raw HTML from document content must be escaped');
+  assert.match(html, /href="https:\/\/example\.com\/a\?x=1&amp;y=2"/);
+  assert.ok(!html.includes('javascript:alert'), 'unsafe links must be neutralised');
+  assert.match(html, /<input type="checkbox" disabled checked>/);
+  assert.match(html, /<td>单元格<\/td>/);
+  assert.match(html, /src="data:image\/png;base64,/);
+  assert.match(html, /class="page-card"/);
+  assert.match(html, /background:#1f1f1f/);
+  assert.ok(!html.includes('导出 <测试>'), 'document title should be escaped');
+  assert.match(html, /<title>导出 &lt;测试&gt; &amp; 文档<\/title>/);
+  const missing = await fetch(base + '/api/documents/not-a-real-doc/export/html', { headers: { cookie } });
+  assert.equal(missing.status, 404);
+  await api('/api/documents/' + doc.body.id, { method: 'DELETE' });
+});
