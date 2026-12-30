@@ -308,7 +308,8 @@ export default function App() {
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [backupsBusy, setBackupsBusy] = useState(false);
  const [showTasks, setShowTasks] = useState(false);
-  const [showCalendar, setShowCalendar] = useState(false);
+ const [showCalendar, setShowCalendar] = useState(false);
+  const [editorReady, setEditorReady] = useState(false);
   const [calMonth, setCalMonth] = useState(() => { const d = new Date(); return d.getFullYear() * 12 + d.getMonth(); });
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [tasksBusy, setTasksBusy] = useState(false);
@@ -437,7 +438,7 @@ export default function App() {
       if (res.parentsChanged) void refreshDocs();
     } catch (e) { handleError(e); throw e; }
   }, [handleError, refreshDocs]);
-  const handleReady = useCallback((ed: any) => { editorRef.current = ed; }, []);
+  const handleReady = useCallback((ed: any) => { editorRef.current = ed; setEditorReady(Boolean(ed)); }, []);
   const handleStatus = useCallback((s: SaveState) => setStatus(s), []);
   const syncActiveFromEditor = useCallback(() => {
     const ed = editorRef.current;
@@ -1287,7 +1288,7 @@ export default function App() {
                 <div className='editor-body'>
                   {loadingDoc ? <div className='loading-doc'><Loader2 size={18} className='spin' /> 加载中…</div> : null}
                   <Suspense fallback={<div className='loading-doc'><Loader2 size={18} className='spin' /> 加载编辑器…</div>}><EditorPane key={doc.id + ':' + editorEpoch} docId={doc.id} blocks={doc.blocks} saveBlocks={saveBlocks} onReady={handleReady} onStatus={handleStatus} onOpenDoc={openDocFromBlock} mentionDocs={mentionDocs} skipUnmountSaveRef={skipEditorFlushRef} /></Suspense>
-                  {backlinks.length > 0 ? (
+                  {editorReady && backlinks.length > 0 ? (
                     <div className='backlinks'>
                       <div className='backlinks-title'>反向链接 · {backlinks.length}</div>
                       {backlinks.map((b) => (

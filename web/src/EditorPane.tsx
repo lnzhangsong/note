@@ -35,7 +35,8 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [linkEditing, setLinkEditing] = useState(false);
   const [linkDraft, setLinkDraft] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
-  const hostRef = useRef<HTMLDivElement>(null);
+ const hostRef = useRef<HTMLDivElement>(null);
+  const [revealed, setRevealed] = useState(false);
   useEffect(() => {
     if (!linkMenu) return;
     const onDown = (ev: MouseEvent) => { if (!(ev.target as HTMLElement)?.closest?.('.cw-link-menu')) setLinkMenu(null); };
@@ -45,7 +46,13 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
     window.addEventListener('scroll', onScroll, true);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onScroll, true); };
   }, [linkMenu]);
-  useEffect(() => { onReady(editor); return () => onReady(null); }, [editor, onReady]);
+ useEffect(() => { onReady(editor); return () => onReady(null); }, [editor, onReady]);
+  useEffect(() => {
+    setRevealed(false);
+    onReady(editor);
+    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => setRevealed(true)); });
+    return () => { cancelAnimationFrame(raf); onReady(null); };
+  }, [editor, onReady]);
   useEffect(() => {
     // Craft's Reading List opens its first toggle only; other toggles stay collapsed by default.
     const first = ((editor.document as any[]) || []).find((b) => b?.type === 'toggleListItem' && (b?.children?.length));
@@ -178,7 +185,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   };
   return (
     <DocNavContext.Provider value={navValue}>
-      <div className='editor-host' ref={hostRef}>
+      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }}>
         <BlockNoteView editor={editor} theme='light' onChange={handleChange}>
           <SuggestionMenuController triggerCharacter='@' getItems={getMentionItems} />
         </BlockNoteView>

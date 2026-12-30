@@ -528,3 +528,41 @@ test('daily notes calendar highlights today and opens or creates dated notes', a
   await page!.waitForFunction((key) => document.querySelector('.doc-title-input')?.value === key, emptyKey, { timeout: 10000 });
   await page!.waitForFunction(() => document.querySelector('.editor-host')?.textContent?.includes('今日待办'), undefined, { timeout: 10000 });
 });
+
+test('gallery and document pages keep a stable layout while loading', async () => {
+  const target = await createDoc('E2E CLS 目标页', [
+    { id: 'e2e-cls-h', type: 'heading', props: { level: 2 }, content: [{ type: 'text', text: '布局稳定测试', styles: {} }], children: [] },
+    ...Array.from({ length: 12 }, (_, i) => ({ id: 'e2e-cls-card-' + i, type: 'pageLink', props: { docId: 'x', title: '卡片 ' + i, description: '描述', icon: '📄' }, children: [] })),
+    ...Array.from({ length: 8 }, (_, i) => ({ id: 'e2e-cls-p-' + i, type: 'paragraph', props: {}, content: [{ type: 'text', text: '段落 ' + i + ' ' + '内容'.repeat(40), styles: {} }], children: [] })),
+  ]);
+  const source = await createDoc('E2E CLS 来源页', [
+    { id: 'e2e-cls-link', type: 'paragraph', props: {}, content: [{ type: 'link', href: 'craftweb://doc/' + target.id, content: [{ type: 'text', text: '指向目标页的链接', styles: {} }] }], children: [] },
+  ]);
+  const inject = () => {
+    const w = window as any;
+    w.__cls = 0;
+    new w.PerformanceObserver((list: any) => { for (const entry of list.getEntries()) if (!entry.hadRecentInput) w.__cls += entry.value; }).observe({ type: 'layout-shift', buffered: true });
+  };
+  const fresh = await context!.newPage();
+  await fresh.addInitScript(inject);
+  await fresh.goto(base + '/', { waitUntil: 'domcontentloaded' });
+  await fresh.waitForSelector('.doc-card', { timeout: 10000 });
+  await fresh.waitForTimeout(900);
+  const home = await fresh.evaluate(() => {
+    const cards = Array.from(document.querySelectorAll('.doc-card'));
+    const heights = cards.map((c) => c.getBoundingClientRect().height);
+    return { cls: (window as any).__cls, count: cards.length, spread: heights.length ? Math.max(...heights) - Math.min(...heights) : 0 };
+  });
+  assert.ok(home.count > 0);
+  assert.ok(home.spread <= 2, `gallery cards should share one height: spread ${home.spread}px`);
+  assert.ok(home.cls < 0.05, `gallery should not shift while loading: CLS ${home.cls}`);
+  await fresh.goto(base + '/doc/' + target.id, { waitUntil: 'domcontentloaded' });
+  await fresh.waitForSelector('.editor-host', { timeout: 10000 });
+  await fresh.waitForSelector('.backlinks', { timeout: 8000 });
+  await fresh.waitForTimeout(900);
+  const docCls = await fresh.evaluate(() => (window as any).__cls);
+  assert.ok(docCls < 0.05, `document page should not shift while loading: CLS ${docCls}`);
+  await fresh.close();
+  await context!.request.delete(base + '/api/documents/' + target.id);
+  await context!.request.delete(base + '/api/documents/' + source.id);
+});

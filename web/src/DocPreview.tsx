@@ -31,18 +31,16 @@ function ReadOnlyBlockEditor({ blocks, dark }: { blocks: any[]; dark: boolean })
 
 export type PreviewMeta = { title: string; pageStyle?: Record<string, string>; previewBlocks?: any[] };
 
-export default function DocPreview({ meta, theme, onHeight }: { meta: PreviewMeta; theme?: 'dark' | 'light'; onHeight?: (h: number) => void }) {
+export default function DocPreview({ meta, theme }: { meta: PreviewMeta; theme?: 'dark' | 'light' }) {
   const clipRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
-  const onHeightRef = useRef(onHeight); onHeightRef.current = onHeight;
   const [zoom, setZoom] = useState(0.3);
-  const [cardW, setCardW] = useState(184);
   const [visible, setVisible] = useState(false);
-  const [contentH, setContentH] = useState(620);
+  const [settled, setSettled] = useState(false);
 
   useEffect(() => {
     const el = clipRef.current; if (!el) return;
-    const update = () => { const w = el.clientWidth; setCardW(w); setZoom(Math.max(0.15, w / BASE_WIDTH)); };
+    const update = () => { const w = el.clientWidth; setZoom(Math.max(0.15, w / BASE_WIDTH)); };
     update();
     const ro = new ResizeObserver(update); ro.observe(el);
     return () => ro.disconnect();
@@ -58,18 +56,12 @@ export default function DocPreview({ meta, theme, onHeight }: { meta: PreviewMet
   }, [visible]);
 
   useEffect(() => {
-    const el = pageRef.current; if (!el || !visible) return;
-    const update = () => setContentH(Math.max(620, el.scrollHeight));
-    update();
-    const ro = new ResizeObserver(update); ro.observe(el);
-    const timer = window.setTimeout(update, 350);
-    return () => { ro.disconnect(); window.clearTimeout(timer); };
-  }, [visible, meta]);
+    if (!visible) { setSettled(false); return; }
+    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => setSettled(true)); });
+    return () => cancelAnimationFrame(raf);
+  }, [visible]);
 
   const blocks = Array.isArray(meta.previewBlocks) ? meta.previewBlocks : [];
-  // Short preview thumbnail: at most 1.5x its width, no matter how long the document is.
-  const height = Math.max(Math.round(cardW * 1.05), Math.min(Math.round(cardW * 1.5), Math.ceil(contentH * zoom)));
-  useEffect(() => { onHeightRef.current?.(height); }, [height]);
 
   const ps = meta.pageStyle || {};
   const font = FONT_STACK[ps['font-family'] || 'system'] || 'inherit';
@@ -89,6 +81,7 @@ export default function DocPreview({ meta, theme, onHeight }: { meta: PreviewMet
   const textColor = ps['text-color'] || presetColorsForPage?.text || (darkDefault ? '#e8e8e8' : '#1d1d1f');
   const pageStyle: CSSProperties = {
     width: BASE_WIDTH, transform: `scale(${zoom})`,
+    visibility: settled ? 'visible' : 'hidden',
     background: outerBg,
     backgroundImage: ps['page-bg-image'] ? `url(${ps['page-bg-image']})` : undefined,
     backgroundSize: 'cover', backgroundPosition: 'center',
@@ -96,7 +89,6 @@ export default function DocPreview({ meta, theme, onHeight }: { meta: PreviewMet
   };
   const sheetStyle: CSSProperties = { background: sheetBg, color: textColor, fontFamily: font };
   const clipStyle = {
-    height,
     '--cw-frame-bg': outerBg,
     '--cw-frame-img': ps['page-bg-image'] ? `url(${ps['page-bg-image']})` : 'none',
     '--cw-frame-h': `${Math.max(4, Math.round(24 * zoom))}px`,
