@@ -701,7 +701,8 @@ html[data-theme='dark'] .folder-icon-pop { background: #1f1f1f; border-color: rg
 .sidebar .mini-btn:hover { color: #ffffff; background: rgba(255, 255, 255, .1); }
 .sb-add-folder { display: flex; align-items: center; gap: 6px; width: 100%; border: none; background: transparent; color: #8f8f8f; font-size: 12.5px; padding: 6px 8px; margin-top: 2px; cursor: pointer; text-align: left; border-radius: 6px; }
 .sb-add-folder:hover { color: #dddddd; background: rgba(255, 255, 255, .06); }
-.sb-foot { border-top: 1px solid rgba(255, 255, 255, .08); padding-top: 8px; }
+.sb-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; border-top: 1px solid rgba(255, 255, 255, .08); padding-top: 8px; }
+.sb-foot .ghost-btn { white-space: nowrap; min-width: 0; padding: 7px 6px; }
 .sidebar .sb-foot .ghost-btn { color: #bfbfbf; background: transparent; border: none; padding: 7px 9px; }
 .sidebar .sb-foot .ghost-btn:hover { color: #ffffff; background: rgba(255, 255, 255, .07); }
 .sidebar ::-webkit-scrollbar { width: 6px; } .sidebar ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .15); border-radius: 3px; }
