@@ -145,3 +145,16 @@ test('pageLink links child, duplicate rewrites refs, delete is recursive', async
   assert.equal(delDup.status, 200);
   assert.equal(delDup.body.deleted, 2);
 });
+
+test('folders support icon editing and document counts data', async () => {
+  const spaces = await api('/api/spaces');
+  const spaceId = spaces.body[0].id;
+  const folder = await api('/api/folders', { body: { name: '测试文件夹', spaceId } });
+  assert.equal(folder.status, 201);
+  const updated = await api('/api/folders/' + folder.body.id, { method: 'PUT', body: { icon: '📚' } });
+  assert.equal(updated.status, 200);
+  const folders = (await api('/api/folders')).body;
+  assert.equal(folders.find((f: any) => f.id === folder.body.id).icon, '📚');
+  const doc = await api('/api/documents', { body: { title: '文件夹内文档', spaceId, folderId: folder.body.id } });
+  assert.equal(doc.body.folderId, folder.body.id);
+});

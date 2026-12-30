@@ -529,6 +529,7 @@ async function main() {
     if (!row) return reply.code(404).send({ error: '文件夹不存在' });
     const sets: string[] = ['updated_at = ?']; const vals: any[] = [Date.now()];
     if (typeof body.name === 'string' && body.name.trim()) { sets.push('name = ?'); vals.push(body.name.trim().slice(0, 60)); }
+    if (typeof body.icon === 'string') { sets.push('icon = ?'); vals.push(body.icon.slice(0, 16)); }
     if (typeof body.parentId === 'string') {
       const pid = body.parentId;
       if (pid) {

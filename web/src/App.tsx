@@ -460,7 +460,11 @@ export default function App() {
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
-  const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({});
+  const [openFolders, setOpenFolders] = useState<Record<string, boolean>>(() => {
+    try { const v = JSON.parse(localStorage.getItem('cw-open-folders') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+  });
+  useEffect(() => { try { localStorage.setItem('cw-open-folders', JSON.stringify(openFolders)); } catch { /* ignore */ } }, [openFolders]);
+  const [folderIconId, setFolderIconId] = useState<string | null>(null);
   const [spaceId, setSpaceId] = useState('');
   const [viewFilter, setViewFilter] = useState<ViewFilter>({ kind: 'all' });
   const [search, setSearch] = useState('');
@@ -688,6 +692,15 @@ export default function App() {
     : viewFilter.kind === 'folder' ? (viewFilter.id ? (folders.find((f) => f.id === viewFilter.id)?.name || '文件夹') : '未分类')
     : '所有文档';
   const starredDocs = docs.filter((d) => !d.parentId && d.spaceId === spaceId && d.isStarred);
+  const folderCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of docs) {
+      if (d.parentId || d.spaceId !== spaceId) continue;
+      const key = d.folderId || '';
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return counts;
+  }, [docs, spaceId]);
 
   const allTags = useMemo(() => {
     const set = new Set<string>();
@@ -850,6 +863,13 @@ export default function App() {
       await refreshDocs();
     } catch (e) { handleError(e); }
   };
+  const chooseFolderIcon = async (f: Folder, icon: string) => {
+    setFolderIconId(null);
+    try {
+      await api(`/api/folders/${f.id}`, { method: 'PUT', body: { icon } });
+      setFolders((prev) => prev.map((x) => (x.id === f.id ? { ...x, icon } : x)));
+    } catch (e) { handleError(e); }
+  };
 
   const openFolder = (id: string) => { setViewFilter({ kind: 'folder', id }); setSearch(''); goHome(); };
   const openTag = (tag: string) => { setViewFilter({ kind: 'tag', tag }); setSearch(''); goHome(); };
@@ -870,12 +890,22 @@ export default function App() {
             {f.icon && f.icon !== '📁' ? <span className='sb-folder-emoji'>{f.icon}</span> : (active ? <FolderOpen size={16} /> : <Folder size={16} />)}
             <span className='sb-folder-name'>{f.name}</span>
           </button>
+          <span className='sb-folder-count'>{folderCounts.get(f.id) || 0}</span>
           <span className='sb-folder-actions'>
+            <button className='mini-btn' title='更改图标' onClick={(e) => { e.stopPropagation(); setFolderIconId((cur) => (cur === f.id ? null : f.id)); }}><Smile size={12} /></button>
             <button className='mini-btn' title='重命名' onClick={(e) => { e.stopPropagation(); void renameFolder(f); }}><Pencil size={12} /></button>
             <button className='mini-btn' title='删除' onClick={(e) => { e.stopPropagation(); void deleteFolder(f); }}><Trash2 size={12} /></button>
           </span>
         </div>
       );
+      if (folderIconId === f.id) {
+        out.push(
+          <div key={f.id + '-icon'} className='folder-icon-pop' onClick={(e) => e.stopPropagation()}>
+            <div className='emoji-grid'>{EMOJIS.map((e) => <button key={e} className='emoji-cell' onClick={() => void chooseFolderIcon(f, e)}>{e}</button>)}</div>
+            <button className='emoji-clear' onClick={() => void chooseFolderIcon(f, '📁')}>恢复默认图标</button>
+          </div>
+        );
+      }
       if (open) out.push(...renderFolders(f.id, depth + 1));
     }
     return out;
@@ -1082,6 +1112,7 @@ export default function App() {
             <div className={'sb-folder-row' + (viewFilter.kind === 'folder' && !viewFilter.id ? ' active' : '')}>
               <span className='sb-caret' />
               <button className='sb-folder-main' onClick={() => openFolder('')}><Inbox size={16} /><span className='sb-folder-name'>未分类</span></button>
+              <span className='sb-folder-count'>{folderCounts.get('') || 0}</span>
             </div>
             {renderFolders('', 0)}
             <button className='sb-add-folder' onClick={() => void createFolder()}><Plus size={13} /> 新建文件夹</button>
