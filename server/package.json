@@ -7,7 +7,8 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
-    "check:links": "tsx src/checkLinks.ts"
+    "check:links": "tsx src/checkLinks.ts",
+    "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
     "fastify": "^5.12.10",

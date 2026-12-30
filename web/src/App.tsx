@@ -14,6 +14,7 @@ import { api, ApiError } from './api';
 import DocGallery from './DocGallery';
 import { editorSchema, editorExtensions, DocNavContext } from './editor/schema';
 import { observeRichLayout } from './editor/richLayout';
+import { docPath, parseDocRoute } from './routing';
 
 type DocMeta = {
   id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string;
@@ -167,13 +168,7 @@ const fmtTime = (ts: number) => {
     : d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
 };
 const safeName = (name: string) => name.split('/').join('_').split(':').join('_').split('*').join('_').split('?').join('_').split('<').join('_').split('>').join('_').split('|').join('_').trim() || '未命名文档';
-const DOC_ROUTE_RE = /^\/doc\/([^/]+)\/?$/;
-const docIdFromPath = (): string | null => {
-  const m = window.location.pathname.match(DOC_ROUTE_RE);
-  if (!m) return null;
-  try { return decodeURIComponent(m[1]); } catch { return null; }
-};
-const docPath = (id: string) => '/doc/' + encodeURIComponent(id);
+const docIdFromPath = (): string | null => parseDocRoute(window.location.pathname);
 const syncDocRoute = (id: string | null, mode: 'push' | 'replace' | 'none' = 'push') => {
   if (mode === 'none') return;
   const path = id ? docPath(id) : '/';

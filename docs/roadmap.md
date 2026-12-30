@@ -85,7 +85,7 @@
 2. ✅ **文档路由与子页导航**（2026-12-31）：`/doc/:id` 深链、刷新、浏览器前进后退可用；子页顶栏显示「返回父页」与祖先面包屑。
 3. ✅ **父子文档生命周期**（2026-12-31）：`POST /api/documents/:id/duplicate` 递归复制子页并重写 `pageLink.docId` 与行内文档链接；`DELETE` 递归删除子页；保存/创建时同步 `parent_id`；`pnpm check:links` 检查孤儿 / 环 / 丢失目标 / 自引用，并提示父子不一致。
 4. ✅ **可持久化布局与颜色**（2026-12-31）：所有块在 schema 中新增 `layout` 属性（small / mid / large），写入 blocks 持久化，刷新后恢复并同步检查器选中态；移除自定义颜色占位按钮（色板保留预设色）。
-5. 🟡 **质量护栏**：已完成顶层 React Error Boundary、`tsconfig.tsbuildinfo` 取消跟踪；仍缺 Vitest 单测、Fastify `inject` API 测试、Playwright 用例与 CI（`pnpm lint` / `test` / `build`）、路由级懒加载。
+5. 🟡 **质量护栏**（2026-12-31）：已完成顶层 React Error Boundary、`tsconfig.tsbuildinfo` 取消跟踪；新增 `pnpm test`（前端路由纯函数 Node 测试 + 服务端登录/CRUD/搜索/父子生命周期 API 集成测试）、`pnpm typecheck`、GitHub Actions CI（install → typecheck → test → build）。仍缺 Playwright 端到端用例与路由级懒加载。
 6. **主题回归**：建立深/浅两套截图基线；补系统主题跟随与 Appearance 设置（浅色/深色/跟随系统）；回归代码高亮、KaTeX、弹窗、移动端。
 
 **阶段 1 验收**：所有 P0 表项关闭或有明确记录；链接菜单不再出现重复跳转；子页操作后无孤儿；布局刷新不丢；`pnpm test`/CI 通过；核心流 10 条 Playwright 用例通过。
