@@ -546,7 +546,6 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 .editor-host .bn-block-outer .bn-block-content[data-content-type='heading'] { padding-top: 24px; padding-bottom: 8px; }
 .editor-host .bn-editor { caret-color: #2f6fed; }
 .editor-host .bn-block-content[data-content-type='checkListItem'] > div > input { width: 15px; height: 15px; accent-color: #2f6fed; }
-.editor-host .bn-block-content[data-content-type='checkListItem'] > div:has(> input) { height: 22px; }
 .editor-host .bn-inline-content code { background: rgba(0, 0, 0, .055); border-radius: 4px; padding: 1px 4px; font-size: .92em; }
 .editor-host a:not([href^='https://craft.local/doc/']):not([href^='craftweb://doc/']) { color: #2f6fed; text-underline-offset: 2px; text-decoration-color: rgba(47, 111, 237, .35); }
 .editor-host .bn-block-content[data-content-type='codeBlock'] { border-radius: 10px; overflow: hidden; }
@@ -882,7 +881,7 @@ html[data-theme='dark'] .doc-page.theme-page .bn-block-content[data-text-color='
 html[data-theme='dark'] .doc-page.theme-page .bn-block-content[data-text-color] .bn-inline-content { color: inherit !important; }
 
 /* Craft-style checklist checkboxes */
-.editor-host .bn-block-content[data-content-type='checkListItem'] > div:has(> input) { width: 27px; height: 22px; flex: 0 0 27px; display: inline-flex; align-items: flex-start; justify-content: flex-start; padding-top: 3px; box-sizing: border-box; }
+.editor-host .bn-block-content[data-content-type='checkListItem'] > div:has(> input) { width: 27px; flex: 0 0 27px; display: inline-flex; align-items: center; justify-content: flex-start; align-self: stretch; box-sizing: border-box; }
 .editor-host .bn-block-content[data-content-type='checkListItem'] > div > input { appearance: none; -webkit-appearance: none; width: 15px; height: 15px; margin: 0; padding: 0; border: 1.5px solid #b1b1b7; border-radius: 4px; background: transparent; cursor: pointer; position: relative; box-sizing: border-box; }
 .editor-host .bn-block-content[data-content-type='checkListItem'] > div > input:hover { border-color: #8e8e94; }
 .editor-host .bn-block-content[data-content-type='checkListItem'] > div > input:checked { background: #0a84ff; border-color: #0a84ff; }

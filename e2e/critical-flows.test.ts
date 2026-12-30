@@ -284,12 +284,14 @@ test('task list matches Craft alignment and can be cancelled', async () => {
     const c = document.querySelector('.bn-block-content[data-content-type="checkListItem"] .bn-inline-content');
     const box = document.querySelector('.bn-block-content[data-content-type="checkListItem"] input');
     if (!p || !c || !box) return null;
-    return { paragraphLeft: p.getBoundingClientRect().left, taskLeft: c.getBoundingClientRect().left, checkboxLeft: box.getBoundingClientRect().left, checkboxRight: box.getBoundingClientRect().right };
+    const br = box.getBoundingClientRect(); const cr = c.getBoundingClientRect();
+    return { paragraphLeft: p.getBoundingClientRect().left, taskLeft: cr.left, checkboxLeft: br.left, checkboxRight: br.right, checkboxCenterY: (br.top + br.bottom) / 2, textCenterY: (cr.top + cr.bottom) / 2 };
   });
   assert.ok(alignment, 'expected paragraph and checklist elements');
   assert.ok(Math.abs(alignment!.paragraphLeft - alignment!.checkboxLeft) <= 4, `checkbox should align with the paragraph left edge: ${JSON.stringify(alignment)}`);
   assert.ok(alignment!.taskLeft - alignment!.paragraphLeft >= 24 && alignment!.taskLeft - alignment!.paragraphLeft <= 30, `task text should be indented ~27px like Craft: ${JSON.stringify(alignment)}`);
   assert.ok(alignment!.checkboxRight <= alignment!.taskLeft + 1, 'checkbox should sit directly left of the text');
+  assert.ok(Math.abs(alignment!.checkboxCenterY - alignment!.textCenterY) <= 1.5, `checkbox should be vertically centered with the text line: ${JSON.stringify(alignment)}`);
 
   await page!.click('.tool-capsule .capsule-text');
   await page!.waitForSelector('.format-tab', { timeout: 5000 });
