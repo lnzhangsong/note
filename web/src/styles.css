@@ -578,9 +578,10 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 
 
 
-/* Craft vertical guide line for nested child blocks under list items */
+/* No vertical guide lines for nested blocks (matches clean Craft look) */
 .editor-host .bn-block > .bn-block-content:is([data-content-type='numberedListItem'], [data-content-type='bulletListItem'], [data-content-type='checkListItem']) + .bn-block-group { position: relative; }
-.editor-host .bn-block > .bn-block-content:is([data-content-type='numberedListItem'], [data-content-type='bulletListItem'], [data-content-type='checkListItem']) + .bn-block-group::before { content: ''; position: absolute; left: -24px; top: 1px; bottom: 1px; width: 1px; background: #d2d1d5; pointer-events: none; }
+.editor-host .bn-block > .bn-block-content:is([data-content-type='numberedListItem'], [data-content-type='bulletListItem'], [data-content-type='checkListItem']) + .bn-block-group::before { content: none; }
+.editor-host .bn-block-group .bn-block-group .bn-block-outer:not([data-prev-depth-changed])::before { content: none; }
 
 
 /* Craft image galleries: consecutive image blocks sit in one horizontal row */
