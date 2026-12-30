@@ -316,6 +316,19 @@ test('backup modal creates and lists a backup', async () => {
   assert.equal(await page!.locator('.backup-modal .trash-row a.ghost-btn').first().getAttribute('download') !== null, true);
 });
 
+test('topbar capsule hides while the inspector is open and can be closed from the panel', async () => {
+  const doc = await createDoc('E2E 检查器开关页', [{ id: 'e2e-i1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '检查器测试', styles: {} }], children: [] }]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 检查器开关页'), undefined, { timeout: 10000 });
+  await page!.waitForSelector('.tool-capsule', { timeout: 5000 });
+  await page!.click('.tool-capsule .capsule-text');
+  await page!.waitForSelector('.inspector-panel', { timeout: 5000 });
+  assert.equal(await page!.locator('.tool-capsule').isVisible(), false, 'format capsule should hide when inspector is open');
+  await page!.click('.inspector-close');
+  await page!.waitForSelector('.inspector-panel', { state: 'hidden', timeout: 3000 });
+  assert.equal(await page!.locator('.tool-capsule').isVisible(), true, 'format capsule should return after closing inspector');
+});
+
 test('focus decoration can be toggled off again', async () => {
   const doc = await createDoc('E2E 焦点装饰页', [{ id: 'e2e-q1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '焦点切换测试', styles: {} }], children: [] }]);
   await page!.goto(base + '/doc/' + doc.id);

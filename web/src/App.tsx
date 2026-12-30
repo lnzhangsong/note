@@ -1140,6 +1140,7 @@ export default function App() {
                       {t === 'insert' ? '插入' : t === 'format' ? '格式' : t === 'style' ? '样式' : '信息'}
                     </button>
                   ))}
+                  <button className='icon-btn inspector-close' title='关闭面板' onClick={() => setInspectorOpen(false)}><X size={15} /></button>
                 </div>
                 {inspectorTab === 'insert' ? (
                   <div className='panel-body insert-tab'>
