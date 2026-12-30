@@ -420,6 +420,7 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 .fmt-seg-btn { flex: 1; min-width: 0; height: 32px; border: none; background: transparent; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; color: #77777c; cursor: pointer; padding: 0; }
 .fmt-seg-btn:hover { background: #f2f1f4; color: #1d1d1f; }
 .fmt-seg-btn:active { background: #fff; color: #1d1d1f; }
+.fmt-seg-btn.active { background: #e7efff; color: #2f6fed; }
 .fmt-deco { gap: 6px; font-size: 13px; font-weight: 500; }
 .fmt-bar { display: inline-block; width: 3px; height: 14px; border-radius: 2px; background: #2c2c2e; }
 .layout-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
@@ -435,6 +436,7 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 .fmt-color { width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .08); cursor: pointer; padding: 0; }
 .fmt-color:hover { transform: scale(1.06); }
 .fmt-color:active { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2f6fed; }
+.fmt-color.active { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2f6fed; }
 .fmt-color-custom { background: conic-gradient(#f43f5e, #f59e0b, #10b981, #3b82f6, #8b5cf6, #f43f5e); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 600; line-height: 1; }
 
 
@@ -829,12 +831,14 @@ html[data-theme='dark'] .fmt-seg { background: #18181b; }
 html[data-theme='dark'] .fmt-seg-btn { color: #aaaab0; }
 html[data-theme='dark'] .fmt-seg-btn:hover { background: #303036; color: #ffffff; }
 html[data-theme='dark'] .fmt-seg-btn:active { background: #414147; color: #ffffff; }
+html[data-theme='dark'] .fmt-seg-btn.active { background: #20304a; color: #7db0ff; }
 html[data-theme='dark'] .layout-card { background: #18181b; border-color: transparent; }
 html[data-theme='dark'] .layout-card:hover { background: #27272c; }
 html[data-theme='dark'] .layout-card.active { background: #20304a; border-color: #4c8dff; }
 html[data-theme='dark'] .fmt-bar { background: #d6d6da; }
 html[data-theme='dark'] .fmt-color { border-color: rgba(255, 255, 255, .14); }
 html[data-theme='dark'] .fmt-color:active { box-shadow: 0 0 0 2px #1f1f22, 0 0 0 4px #4b96ff; }
+html[data-theme='dark'] .fmt-color.active { box-shadow: 0 0 0 2px #1f1f22, 0 0 0 4px #4b96ff; }
 html[data-theme='dark'] .insert-preview { background: #29292d; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); }
 html[data-theme='dark'] .insert-tile:hover .insert-preview { background: #333339; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
 html[data-theme='dark'] .insert-tile-label { color: #b6b6bc; }
@@ -959,4 +963,3 @@ html[data-theme='dark'] .doc-page.theme-page .bn-block-content[data-background-c
 html[data-theme='dark'] .doc-page.theme-page .editor-host a[href^='craftweb://doc/'], html[data-theme='dark'] .doc-page.theme-page .editor-host a[href^='https://craft.local/doc/'] { background: #2b2b30; color: #e6e6e9; }
 html[data-theme='dark'] .doc-page.theme-page .cw-pagelink-card { background: #2a2a2e; border-color: rgba(255, 255, 255, .1); color: #e8e8ea; }
 html[data-theme='dark'] .doc-page.theme-page .cw-pagelink-title { color: #e8e8ea !important; }
-

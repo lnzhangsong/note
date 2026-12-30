@@ -213,3 +213,41 @@ test('version history restores content and trash restores or wipes documents', a
   await page!.waitForSelector('.trash-modal .trash-row', { state: 'hidden', timeout: 5000 });
   assert.equal((await context!.request.get(base + '/api/documents/' + doc.id)).status(), 404);
 });
+
+test('format panel reflects the selection and keeps it after formatting', async () => {
+  const doc = await createDoc('E2E 格式联动页', [{ id: 'e2e-f1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '格式联动测试文字', styles: {} }], children: [] }]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 格式联动页'), undefined, { timeout: 10000 });
+  await page!.waitForSelector('.bn-inline-content', { timeout: 10000 });
+  await page!.click('.tool-capsule .capsule-text');
+  await page!.waitForSelector('.format-tab', { timeout: 5000 });
+  await page!.click('.bn-inline-content');
+  await page!.keyboard.press('ControlOrMeta+A');
+  await page!.click('button[title="斜体"]');
+  await page!.waitForFunction(() => document.querySelector('button[title="斜体"]')?.classList.contains('active'), undefined, { timeout: 3000 });
+  const afterFormat = await page!.evaluate(() => {
+    const sel = window.getSelection();
+    const italicBtn = document.querySelector('button[title="斜体"]');
+    return { selected: sel?.toString() || '', collapsed: Boolean(sel?.isCollapsed), italicDom: Boolean(document.querySelector('.bn-inline-content em, .bn-inline-content i')), pressed: italicBtn?.getAttribute('aria-pressed') };
+  });
+  assert.equal(afterFormat.selected.includes('格式联动测试文字'), true, 'selection must survive formatting');
+  assert.equal(afterFormat.collapsed, false);
+  assert.equal(afterFormat.italicDom, true);
+  assert.equal(afterFormat.pressed, 'true');
+
+  await page!.waitForTimeout(1200);
+  await page!.reload();
+  await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 格式联动页'), undefined, { timeout: 10000 });
+  await page!.click('.tool-capsule .capsule-text');
+  await page!.waitForSelector('.format-tab', { timeout: 5000 });
+  await page!.click('.bn-inline-content');
+  await page!.keyboard.press('ControlOrMeta+A');
+  await page!.waitForFunction(() => document.querySelector('button[title="斜体"]')?.classList.contains('active'), undefined, { timeout: 3000 });
+  assert.equal(await page!.locator('button[title="斜体"]').getAttribute('aria-pressed'), 'true', 'menu state must reflect persisted italic content');
+
+  await page!.click('button[title="斜体"]');
+  await page!.waitForFunction(() => !document.querySelector('button[title="斜体"]')?.classList.contains('active'), undefined, { timeout: 3000 });
+  const afterToggleOff = await page!.evaluate(() => ({ collapsed: Boolean(window.getSelection()?.isCollapsed), text: window.getSelection()?.toString() || '' }));
+  assert.equal(afterToggleOff.collapsed, false, 'selection must survive toggling formatting off');
+  assert.equal(afterToggleOff.text.includes('格式联动测试文字'), true);
+});

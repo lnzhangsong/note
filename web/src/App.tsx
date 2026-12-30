@@ -299,6 +299,11 @@ export default function App() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<'insert' | 'format' | 'style' | 'info'>('format');
   const [blockLayout, setBlockLayout] = useState<'small' | 'mid' | 'large'>('mid');
+  const [activeStyles, setActiveStyles] = useState<Record<string, any>>({});
+  const [activeBlockType, setActiveBlockType] = useState('paragraph');
+  const [activeAlign, setActiveAlign] = useState('left');
+  const [activeBlockBg, setActiveBlockBg] = useState('default');
+  const [activeBlockTextColor, setActiveBlockTextColor] = useState('default');
   const [infoTab, setInfoTab] = useState<'info' | 'actions'>('info');
   const [showStylePresets, setShowStylePresets] = useState(false);
   const [styleColorMenu, setStyleColorMenu] = useState<string | null>(null);
@@ -402,6 +407,20 @@ export default function App() {
   }, [handleError, refreshDocs]);
   const handleReady = useCallback((ed: any) => { editorRef.current = ed; }, []);
   const handleStatus = useCallback((s: SaveState) => setStatus(s), []);
+  const syncActiveFromEditor = useCallback(() => {
+    const ed = editorRef.current;
+    if (!ed) return;
+    try {
+      setActiveStyles((ed.getActiveStyles?.() || {}) as Record<string, any>);
+      const block = ed.getTextCursorPosition().block;
+      setActiveBlockType(block?.type || 'paragraph');
+      const layout = block?.props?.layout;
+      setBlockLayout(layout === 'small' || layout === 'large' ? layout : 'mid');
+      setActiveAlign(block?.props?.textAlignment || 'left');
+      setActiveBlockBg(block?.props?.backgroundColor || 'default');
+      setActiveBlockTextColor(block?.props?.textColor || 'default');
+    } catch { /* selection is outside the editor */ }
+  }, []);
   const openInspector = useCallback((tab: 'insert' | 'format' | 'style' | 'info') => {
     setInspectorOpen(true); setInspectorTab(tab); setMenuOpen(false); setCoverMenuOpen(false);
   }, []);
@@ -413,12 +432,14 @@ export default function App() {
     const ed = editorRef.current;
     if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
     try { ed.toggleStyles({ [style]: true }); } catch { showToast('请先选中文字', 'err'); }
-  }, [showToast]);
+    syncActiveFromEditor();
+  }, [showToast, syncActiveFromEditor]);
   const indentCurrent = useCallback((nest: boolean) => {
     const ed = editorRef.current;
     if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
     try { if (nest) ed.nestBlock(); else ed.unnestBlock(); } catch { showToast('无法调整缩进', 'err'); }
-  }, [showToast]);
+    syncActiveFromEditor();
+  }, [showToast, syncActiveFromEditor]);
   const setInlineTextColor = useCallback((value: string) => {
     const ed = editorRef.current;
     if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
@@ -426,8 +447,9 @@ export default function App() {
       const sel = (ed as any).proseMirrorView?.state?.selection;
       if (sel && sel.from !== sel.to) ed.addStyles({ textColor: value });
       else updateCurrentBlock((e2, block) => e2.updateBlock(block, { props: { ...block.props, textColor: value } }));
+      syncActiveFromEditor();
     } catch { showToast('当前块不支持该设置', 'err'); }
-  }, [showToast]);
+  }, [showToast, syncActiveFromEditor]);
   const openDocFromBlock = useCallback((id: string) => { setSearch(''); void openDoc(id); }, [openDoc]);
   const insertPartial = useCallback((block: any) => {
     const ed = editorRef.current;
@@ -582,7 +604,7 @@ export default function App() {
     let block: any = null;
     try { block = ed.getTextCursorPosition().block; } catch { block = null; }
     if (!block) { showToast('请先把光标放进一个块中', 'err'); return; }
-    try { fn(ed, block); } catch (e: any) { showToast('当前块不支持该设置', 'err'); }
+    try { fn(ed, block); syncActiveFromEditor(); } catch (e: any) { showToast('当前块不支持该设置', 'err'); }
   };
   const setBlockType = (type: string, props: Record<string, any> = {}) => updateCurrentBlock((ed, block) => ed.updateBlock(block, { type, props: { ...block.props, ...props } }));
   const setBlockProp = (patch: Record<string, any>) => updateCurrentBlock((ed, block) => ed.updateBlock(block, { props: { ...block.props, ...patch } }));
@@ -595,6 +617,7 @@ export default function App() {
     try { ed.updateBlock(block, { props: { ...block.props, layout: kind } }); }
     catch { showToast('当前块不支持布局设置', 'err'); return; }
     setBlockLayout(kind);
+    syncActiveFromEditor();
     showToast(kind === 'small' ? '已应用小布局' : kind === 'large' ? '已应用大布局' : '已恢复常规布局');
   };
   const copyDoc = async () => {
@@ -906,6 +929,7 @@ export default function App() {
       const ed = editorRef.current;
       if (ed && sel) {
         try {
+          syncActiveFromEditor();
           const block = ed.getTextCursorPosition().block;
           const layout = block?.props?.layout;
           setBlockLayout(layout === 'small' || layout === 'large' ? layout : 'mid');
@@ -921,7 +945,7 @@ export default function App() {
     };
     document.addEventListener('selectionchange', onSel);
     return () => document.removeEventListener('selectionchange', onSel);
-  }, []);
+  }, [syncActiveFromEditor]);
 
   if (auth === 'checking') return <div className='boot'><Loader2 className='spin' size={22} /><span>正在连接…</span></div>;
   if (auth === 'guest') return <LoginScreen onSuccess={() => setAuth('authed')} />;
@@ -1031,7 +1055,7 @@ export default function App() {
               </div>
               <div className='topbar-actions' onClick={(e) => e.stopPropagation()}>
                 <button className='share-pill' title='共享' onClick={() => showToast('共享与协作尚未实现（自托管版）')}><Users size={15} /> 共享</button>
-                <div className='tool-capsule'>
+                <div className='tool-capsule' onMouseDown={(e) => e.preventDefault()}>
                   <button className='capsule-text' onClick={() => toggleInspector('format')}>格式</button>
                   <button className='capsule-icon' title='样式' onClick={() => toggleInspector('style')}><Palette size={16} /></button>
                   <button className='capsule-icon' title='信息' onClick={() => toggleInspector('info')}><Info size={16} /></button>
@@ -1103,18 +1127,18 @@ export default function App() {
                   </div>
                 ) : null}
                 {inspectorTab === 'format' ? (
-                  <div className='panel-body format-tab'>
+                  <div className='panel-body format-tab' onMouseDown={(e) => e.preventDefault()}>
                     <div className='fmt-seg'>
-                      <button className='fmt-seg-btn' title='加粗' onClick={() => toggleInline('bold')}><Bold size={15} /></button>
-                      <button className='fmt-seg-btn' title='斜体' onClick={() => toggleInline('italic')}><Italic size={15} /></button>
-                      <button className='fmt-seg-btn' title='删除线' onClick={() => toggleInline('strike')}><Strikethrough size={15} /></button>
-                      <button className='fmt-seg-btn' title='行内代码' onClick={() => toggleInline('code')}><Code size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeStyles.bold ? ' active' : '')} aria-pressed={!!activeStyles.bold} title='加粗' onClick={() => toggleInline('bold')}><Bold size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeStyles.italic ? ' active' : '')} aria-pressed={!!activeStyles.italic} title='斜体' onClick={() => toggleInline('italic')}><Italic size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeStyles.strike ? ' active' : '')} aria-pressed={!!activeStyles.strike} title='删除线' onClick={() => toggleInline('strike')}><Strikethrough size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeStyles.code ? ' active' : '')} aria-pressed={!!activeStyles.code} title='行内代码' onClick={() => toggleInline('code')}><Code size={15} /></button>
                     </div>
                     <div className='fmt-seg'>
-                      <button className='fmt-seg-btn' title='任务列表' onClick={() => setBlockType('checkListItem', {})}><ListTodo size={15} /></button>
-                      <button className='fmt-seg-btn' title='折叠列表' onClick={() => setBlockType('toggleListItem', {})}><ChevronRight size={15} /></button>
-                      <button className='fmt-seg-btn' title='无序列表' onClick={() => setBlockType('bulletListItem', {})}><List size={15} /></button>
-                      <button className='fmt-seg-btn' title='编号列表' onClick={() => setBlockType('numberedListItem', {})}><ListOrdered size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeBlockType === 'checkListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'checkListItem'} title='任务列表' onClick={() => setBlockType('checkListItem', {})}><ListTodo size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeBlockType === 'toggleListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'toggleListItem'} title='折叠列表' onClick={() => setBlockType('toggleListItem', {})}><ChevronRight size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeBlockType === 'bulletListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'bulletListItem'} title='无序列表' onClick={() => setBlockType('bulletListItem', {})}><List size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeBlockType === 'numberedListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'numberedListItem'} title='编号列表' onClick={() => setBlockType('numberedListItem', {})}><ListOrdered size={15} /></button>
                     </div>
                     <div className='fmt-row'>
                       <div className='fmt-seg'>
@@ -1122,10 +1146,10 @@ export default function App() {
                         <button className='fmt-seg-btn' title='增加缩进' onClick={() => indentCurrent(true)}><IndentIncrease size={15} /></button>
                       </div>
                       <div className='fmt-seg'>
-                        <button className='fmt-seg-btn' title='左对齐' onClick={() => setBlockProp({ textAlignment: 'left' })}><AlignLeft size={15} /></button>
-                        <button className='fmt-seg-btn' title='居中' onClick={() => setBlockProp({ textAlignment: 'center' })}><AlignCenter size={15} /></button>
-                        <button className='fmt-seg-btn' title='右对齐' onClick={() => setBlockProp({ textAlignment: 'right' })}><AlignRight size={15} /></button>
-                        <button className='fmt-seg-btn' title='两端对齐' onClick={() => setBlockProp({ textAlignment: 'justify' })}><AlignJustify size={15} /></button>
+                        <button className={'fmt-seg-btn' + (activeAlign === 'left' ? ' active' : '')} aria-pressed={activeAlign === 'left'} title='左对齐' onClick={() => setBlockProp({ textAlignment: 'left' })}><AlignLeft size={15} /></button>
+                        <button className={'fmt-seg-btn' + (activeAlign === 'center' ? ' active' : '')} aria-pressed={activeAlign === 'center'} title='居中' onClick={() => setBlockProp({ textAlignment: 'center' })}><AlignCenter size={15} /></button>
+                        <button className={'fmt-seg-btn' + (activeAlign === 'right' ? ' active' : '')} aria-pressed={activeAlign === 'right'} title='右对齐' onClick={() => setBlockProp({ textAlignment: 'right' })}><AlignRight size={15} /></button>
+                        <button className={'fmt-seg-btn' + (activeAlign === 'justify' ? ' active' : '')} aria-pressed={activeAlign === 'justify'} title='两端对齐' onClick={() => setBlockProp({ textAlignment: 'justify' })}><AlignJustify size={15} /></button>
                       </div>
                     </div>
                     <div className='panel-label'>布局</div>
@@ -1136,12 +1160,12 @@ export default function App() {
                     </div>
                     <div className='panel-label'>装饰</div>
                     <div className='fmt-seg'>
-                      <button className='fmt-seg-btn fmt-deco' title='焦点装饰：转为引用' onClick={() => setBlockType('quote', {})}><span className='fmt-bar' /> 焦点</button>
-                      <button className='fmt-seg-btn fmt-deco' title='块装饰：灰底' onClick={() => setBlockProp({ backgroundColor: 'gray' })}>块</button>
+                      <button className={'fmt-seg-btn fmt-deco' + (activeBlockType === 'quote' ? ' active' : '')} aria-pressed={activeBlockType === 'quote'} title='焦点装饰：转为引用' onClick={() => setBlockType('quote', {})}><span className='fmt-bar' /> 焦点</button>
+                      <button className={'fmt-seg-btn fmt-deco' + (activeBlockBg === 'gray' ? ' active' : '')} aria-pressed={activeBlockBg === 'gray'} title='块装饰：灰底' onClick={() => setBlockProp({ backgroundColor: activeBlockBg === 'gray' ? 'default' : 'gray' })}>块</button>
                     </div>
                     <div className='panel-label'>颜色</div>
                     <div className='fmt-colors'>
-                      {INLINE_TEXT_COLORS.map((b) => <button key={b.value} title={b.label} className='fmt-color' style={{ background: b.css }} onClick={() => setInlineTextColor(b.value)} />)}
+                      {INLINE_TEXT_COLORS.map((b) => <button key={b.value} title={b.label} aria-pressed={(activeStyles.textColor || activeBlockTextColor || 'default') === b.value} className={'fmt-color' + ((activeStyles.textColor || activeBlockTextColor || 'default') === b.value ? ' active' : '')} style={{ background: b.css }} onClick={() => setInlineTextColor(b.value)} />)}
                     </div>
                   </div>
                 ) : null}
