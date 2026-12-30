@@ -270,3 +270,34 @@ test('focus decoration can be toggled off again', async () => {
   const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
   assert.equal(saved.blocks.find((b: any) => b.id === 'e2e-q1').type, 'paragraph');
 });
+
+test('task list text aligns with paragraphs and can be cancelled', async () => {
+  const doc = await createDoc('E2E 列表对齐页', [
+    { id: 'e2e-a1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '普通段落文字', styles: {} }], children: [] },
+    { id: 'e2e-a2', type: 'checkListItem', props: { checked: false }, content: [{ type: 'text', text: '任务列表文字', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 列表对齐页'), undefined, { timeout: 10000 });
+  await page!.waitForSelector('.bn-block-content[data-content-type="checkListItem"]', { timeout: 10000 });
+  const alignment = await page!.evaluate(() => {
+    const p = document.querySelector('.bn-block-content[data-content-type="paragraph"] .bn-inline-content');
+    const c = document.querySelector('.bn-block-content[data-content-type="checkListItem"] .bn-inline-content');
+    const box = document.querySelector('.bn-block-content[data-content-type="checkListItem"] input');
+    if (!p || !c || !box) return null;
+    return { paragraphLeft: p.getBoundingClientRect().left, taskLeft: c.getBoundingClientRect().left, checkboxRight: box.getBoundingClientRect().right };
+  });
+  assert.ok(alignment, 'expected paragraph and checklist elements');
+  assert.ok(Math.abs(alignment!.paragraphLeft - alignment!.taskLeft) < 1.5, `task text should align with paragraph text: ${JSON.stringify(alignment)}`);
+  assert.ok(alignment!.checkboxRight <= alignment!.taskLeft + 1, 'checkbox should sit in the left gutter');
+
+  await page!.click('.tool-capsule .capsule-text');
+  await page!.waitForSelector('.format-tab', { timeout: 5000 });
+  await page!.click('.bn-block-content[data-content-type="checkListItem"] .bn-inline-content');
+  await page!.waitForFunction(() => document.querySelector('button[title="任务列表"]')?.classList.contains('active'), undefined, { timeout: 3000 });
+  await page!.click('button[title="任务列表"]');
+  await page!.waitForFunction(() => !document.querySelector('button[title="任务列表"]')?.classList.contains('active'), undefined, { timeout: 3000 });
+  await page!.waitForFunction(() => !document.querySelector('.bn-block-content[data-content-type="checkListItem"]'), undefined, { timeout: 3000 });
+  await page!.waitForTimeout(1200);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.equal(saved.blocks.find((b: any) => b.id === 'e2e-a2').type, 'paragraph');
+});

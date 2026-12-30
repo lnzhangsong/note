@@ -1135,10 +1135,10 @@ export default function App() {
                       <button className={'fmt-seg-btn' + (activeStyles.code ? ' active' : '')} aria-pressed={!!activeStyles.code} title='行内代码' onClick={() => toggleInline('code')}><Code size={15} /></button>
                     </div>
                     <div className='fmt-seg'>
-                      <button className={'fmt-seg-btn' + (activeBlockType === 'checkListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'checkListItem'} title='任务列表' onClick={() => setBlockType('checkListItem', {})}><ListTodo size={15} /></button>
-                      <button className={'fmt-seg-btn' + (activeBlockType === 'toggleListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'toggleListItem'} title='折叠列表' onClick={() => setBlockType('toggleListItem', {})}><ChevronRight size={15} /></button>
-                      <button className={'fmt-seg-btn' + (activeBlockType === 'bulletListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'bulletListItem'} title='无序列表' onClick={() => setBlockType('bulletListItem', {})}><List size={15} /></button>
-                      <button className={'fmt-seg-btn' + (activeBlockType === 'numberedListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'numberedListItem'} title='编号列表' onClick={() => setBlockType('numberedListItem', {})}><ListOrdered size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeBlockType === 'checkListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'checkListItem'} title='任务列表' onClick={() => setBlockType(activeBlockType === 'checkListItem' ? 'paragraph' : 'checkListItem')}><ListTodo size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeBlockType === 'toggleListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'toggleListItem'} title='折叠列表' onClick={() => setBlockType(activeBlockType === 'toggleListItem' ? 'paragraph' : 'toggleListItem')}><ChevronRight size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeBlockType === 'bulletListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'bulletListItem'} title='无序列表' onClick={() => setBlockType(activeBlockType === 'bulletListItem' ? 'paragraph' : 'bulletListItem')}><List size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeBlockType === 'numberedListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'numberedListItem'} title='编号列表' onClick={() => setBlockType(activeBlockType === 'numberedListItem' ? 'paragraph' : 'numberedListItem')}><ListOrdered size={15} /></button>
                     </div>
                     <div className='fmt-row'>
                       <div className='fmt-seg'>
