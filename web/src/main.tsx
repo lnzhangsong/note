@@ -1,7 +1,30 @@
-// reload to pick up child document visibility
+import { Component, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import '@blocknote/mantine/style.css';
 import './styles.css';
 
-createRoot(document.getElementById('root')!).render(<App />);
+class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidCatch(error: Error, info: unknown) { console.error('[craft-web] render error', error, info); }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className='error-screen' role='alert'>
+        <div className='error-card'>
+          <h1>页面渲染出错了</h1>
+          <p>{this.state.error.message || '未知错误'}</p>
+          <p className='error-hint'>文档数据仍保存在服务器上，可以重试、刷新，或返回文档列表。</p>
+          <div className='error-actions'>
+            <button className='new-btn inline' onClick={() => this.setState({ error: null })}>重试</button>
+            <button className='ghost-btn bordered' onClick={() => window.location.reload()}>刷新页面</button>
+            <button className='ghost-btn bordered' onClick={() => { window.location.href = '/'; }}>返回文档列表</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+}
+
+createRoot(document.getElementById('root')!).render(<ErrorBoundary><App /></ErrorBoundary>);

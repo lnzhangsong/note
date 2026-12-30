@@ -10,6 +10,13 @@ input, select { font-family: inherit; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .boot { height: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); }
+.error-screen { height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg); color: var(--text); }
+.error-card { width: 100%; max-width: 460px; padding: 28px; border-radius: 18px; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); text-align: center; }
+.error-card h1 { margin: 0 0 10px; font-size: 20px; }
+.error-card p { margin: 0 0 8px; font-size: 13.5px; color: var(--muted); word-break: break-word; }
+.error-card .error-hint { margin-bottom: 18px; }
+.error-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(255, 255, 255, .1); color: #e8e8e8; }
 
 /* login */
 .login-page { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; background: radial-gradient(1100px 600px at 15% 5%, #fff1e2 0%, transparent 55%), radial-gradient(900px 500px at 90% 95%, #e9ecff 0%, transparent 55%), #f6f4f0; }
@@ -934,7 +941,6 @@ html[data-theme='dark'] .doc-page.theme-page .bn-block-content[data-background-c
 html[data-theme='dark'] .doc-page.theme-page .editor-host a[href^='craftweb://doc/'], html[data-theme='dark'] .doc-page.theme-page .editor-host a[href^='https://craft.local/doc/'] { background: #2b2b30; color: #e6e6e9; }
 html[data-theme='dark'] .doc-page.theme-page .cw-pagelink-card { background: #2a2a2e; border-color: rgba(255, 255, 255, .1); color: #e8e8ea; }
 html[data-theme='dark'] .doc-page.theme-page .cw-pagelink-title { color: #e8e8ea !important; }
-
 
 
 

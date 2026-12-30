@@ -251,6 +251,29 @@ function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, m
   const pending = useRef<any[] | null>(null);
   const saveRef = useRef(saveBlocks);
   saveRef.current = saveBlocks;
+  const syncLayoutDom = () => {
+    const host = hostRef.current;
+    if (!host) return;
+    const walk = (blocks: any[]) => {
+      for (const b of blocks || []) {
+        if (b?.id) {
+          const el = host.querySelector(`.bn-block-outer[data-id="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(b.id) : b.id}"]`) as HTMLElement | null;
+          if (el) {
+            const layout = b?.props?.layout;
+            if (layout === 'small' || layout === 'large') el.dataset.cwLayout = layout;
+            else delete el.dataset.cwLayout;
+          }
+        }
+        if (Array.isArray(b?.children)) walk(b.children);
+      }
+    };
+    walk((editor.document as any[]) || []);
+  };
+  useEffect(() => {
+    const timers = [0, 200, 600].map((ms) => window.setTimeout(syncLayoutDom, ms));
+    return () => timers.forEach((t) => window.clearTimeout(t));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
   useEffect(() => {
     return () => {
       if (timer.current) window.clearTimeout(timer.current);
@@ -261,6 +284,7 @@ function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, m
   }, [docId]);
   const handleChange = () => {
     pending.current = editor.document as any;
+    window.requestAnimationFrame(syncLayoutDom);
     onStatus('saving');
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(async () => {
@@ -734,9 +758,9 @@ export default function App() {
     let block: any = null;
     try { block = ed.getTextCursorPosition().block; } catch { block = null; }
     if (!block) { showToast('请先把光标放进一个块中', 'err'); return; }
+    try { ed.updateBlock(block, { props: { ...block.props, layout: kind } }); }
+    catch { showToast('当前块不支持布局设置', 'err'); return; }
     setBlockLayout(kind);
-    const el = document.querySelector(`.editor-scroll .bn-block-outer[data-id="${block.id}"]`) as HTMLElement | null;
-    if (el) { if (kind === 'mid') delete el.dataset.cwLayout; else el.dataset.cwLayout = kind; }
     showToast(kind === 'small' ? '已应用小布局' : kind === 'large' ? '已应用大布局' : '已恢复常规布局');
   };
   const copyDoc = async () => {
@@ -969,6 +993,14 @@ export default function App() {
   useEffect(() => {
     const onSel = () => {
       const sel = window.getSelection();
+      const ed = editorRef.current;
+      if (ed && sel) {
+        try {
+          const block = ed.getTextCursorPosition().block;
+          const layout = block?.props?.layout;
+          setBlockLayout(layout === 'small' || layout === 'large' ? layout : 'mid');
+        } catch { /* cursor outside editor */ }
+      }
       if (!sel || sel.isCollapsed) { setSelCapsule(null); setCapsuleMoreOpen(false); return; }
       const text = sel.toString().trim();
       if (!text) { setSelCapsule(null); return; }
@@ -1196,7 +1228,6 @@ export default function App() {
                     <div className='panel-label'>颜色</div>
                     <div className='fmt-colors'>
                       {INLINE_TEXT_COLORS.map((b) => <button key={b.value} title={b.label} className='fmt-color' style={{ background: b.css }} onClick={() => setInlineTextColor(b.value)} />)}
-                      <button className='fmt-color fmt-color-custom' title='自定义颜色' onClick={() => showToast('自定义颜色暂不可用')}>+</button>
                     </div>
                   </div>
                 ) : null}

@@ -8,6 +8,7 @@
     "dev:server": "pnpm --filter ./server dev",
     "dev:web": "pnpm --filter ./web dev",
     "build": "pnpm --filter ./web build && pnpm --filter ./server build",
-    "start": "pnpm --filter ./server start"
+    "start": "pnpm --filter ./server start",
+    "check:links": "pnpm --filter ./server check:links"
   }
 }

@@ -192,8 +192,27 @@ export const PageLinkBlock = createReactBlockSpec(
 );
 
 /* ---------------- Schema + extension ---------------- */
+// Give every block a persisted layout prop so small / regular / large layouts survive refreshes.
+function withLayoutProps<T extends Record<string, any>>(specs: T): T {
+  const out: Record<string, any> = {};
+  for (const [key, spec] of Object.entries(specs)) {
+    out[key] = {
+      ...spec,
+      config: {
+        ...spec.config,
+        propSchema: {
+          ...spec.config.propSchema,
+          layout: { default: 'mid', values: ['small', 'mid', 'large'] },
+        },
+      },
+    };
+  }
+  return out as T;
+}
 export const editorSchema = BlockNoteSchema.create({
-  blockSpecs: { ...defaultBlockSpecs, callout: CalloutBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock() },
+  blockSpecs: withLayoutProps({
+    ...defaultBlockSpecs, callout: CalloutBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(),
+  }),
 });
 
 let highlighterPromise: Promise<any> | null = null;
