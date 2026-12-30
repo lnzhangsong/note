@@ -2,7 +2,7 @@
 
 用逆向 Craft 得到的数据模型，自己写前端 + 自己后端：**React 19 + BlockNote 块编辑器**，**Fastify + SQLite（Node 内置 node:sqlite）**，单用户密码登录，支持空间/文件夹/收藏/标签/全文搜索/模板中心/图标封面/Craft 模板与 ZIP 完整导入，可一键 Docker 部署到自己的 VPS。
 
-> **最新状态与后续计划**：见 [docs/roadmap.md](docs/roadmap.md)（2026-12-30）。包含已完成基线、现存问题清单（P0/P1/P2）、三阶段路线图与最近 5 个可执行任务。下方较早章节保留为历史实现记录，部分“仅浅色 / 无页面样式 / 卡片墙为元信息卡”的描述已被后续迭代取代。
+> **最新状态与后续计划**：见 [docs/roadmap.md](docs/roadmap.md)（2026-12-30），包含已完成基线、现存问题清单（P0/P1/P2）、三阶段路线图与最近 5 个可执行任务；**样式还原逐项审计与 backlog** 见 [docs/style-audit.md](docs/style-audit.md)。下方较早章节保留为历史实现记录，部分“仅浅色 / 无页面样式 / 卡片墙为元信息卡”的描述已被后续迭代取代。
 
 ![主界面](screenshots/15-craft-gallery.png)
 
