@@ -1022,12 +1022,12 @@ export default function App() {
         </div>
 
         <div className='sidebar-foot sb-foot'>
-          <button className='ghost-btn sb-theme-btn' title='切换主题（深色 / 浅色 / 跟随系统）' onClick={() => setThemePref((t) => (t === 'dark' ? 'light' : t === 'light' ? 'system' : 'dark'))}>
-            {themePref === 'system' ? <Monitor size={15} /> : theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {themePref === 'system' ? '跟随系统' : theme === 'dark' ? '浅色' : '深色'}
+          <button className='ghost-btn sb-theme-btn' title={`主题：${themePref === 'system' ? '跟随系统' : themePref === 'dark' ? '深色' : '浅色'}（点击切换）`} aria-label='切换主题' onClick={() => setThemePref((t) => (t === 'dark' ? 'light' : t === 'light' ? 'system' : 'dark'))}>
+            {themePref === 'system' ? <Monitor size={15} /> : theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
-          <button className='ghost-btn' onClick={() => void openTrash()}><Trash2 size={15} /> 回收站</button>
-          <button className='ghost-btn' onClick={onPickFile} disabled={importing}>{importing ? <Loader2 size={15} className='spin' /> : <Upload size={15} />} 导入</button>
-          <button className='ghost-btn' onClick={() => void logout()}><LogOut size={15} /> 退出</button>
+          <button className='ghost-btn' title='回收站' aria-label='回收站' onClick={() => void openTrash()}><Trash2 size={15} /></button>
+          <button className='ghost-btn' title='导入' aria-label='导入' onClick={onPickFile} disabled={importing}>{importing ? <Loader2 size={15} className='spin' /> : <Upload size={15} />}</button>
+          <button className='ghost-btn' title='退出' aria-label='退出' onClick={() => void logout()}><LogOut size={15} /></button>
           <input ref={fileRef} type='file' accept='.json,.md,.markdown,.txt,.zip,application/json,text/markdown,text/plain,application/zip' className='hidden-file' onChange={onImportFile} />
         </div>
       </aside>

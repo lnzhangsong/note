@@ -196,7 +196,7 @@ test('version history restores content and trash restores or wipes documents', a
   assert.equal((await context!.request.delete(base + '/api/documents/' + doc.id)).status(), 200);
   await page!.goto(base + '/');
   await page!.waitForSelector('.sidebar', { timeout: 10000 });
-  await page!.click('.sidebar-foot button:has-text("回收站")');
+  await page!.click('.sidebar-foot button[title="回收站"]');
   await page!.waitForSelector('.trash-modal .trash-row', { timeout: 5000 });
   assert.match(await page!.locator('.trash-modal').innerText(), /E2E 版本与回收站页/);
   await page!.click('.trash-modal .trash-row button:has-text("恢复")');
@@ -206,7 +206,7 @@ test('version history restores content and trash restores or wipes documents', a
   await page!.waitForFunction(() => document.body.textContent?.includes('E2E 版本与回收站页'), undefined, { timeout: 5000 });
 
   assert.equal((await context!.request.delete(base + '/api/documents/' + doc.id)).status(), 200);
-  await page!.click('.sidebar-foot button:has-text("回收站")');
+  await page!.click('.sidebar-foot button[title="回收站"]');
   await page!.waitForSelector('.trash-modal .trash-row', { timeout: 5000 });
   page!.once('dialog', (d) => d.accept());
   await page!.click('.trash-modal .trash-row button:has-text("永久删除")');
