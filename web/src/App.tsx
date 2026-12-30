@@ -52,9 +52,9 @@ const styleHeroBg = (id: string, pageBg: string, sheetBg: string): string => {
   if (id === 'mint') return 'linear-gradient(160deg, #cfe3da, #f2f7f4)';
   return `linear-gradient(160deg, ${pageBg}, ${sheetBg})`;
 };
-const DOC_COLORS = [{ label: '默认', value: '' }, { label: '白', value: '#ffffff' }, { label: '纸灰', value: '#efedf1' }, { label: '暖白', value: '#faf6ec' }, { label: '暖黄', value: '#f8eed5' }, { label: '浅蓝', value: '#eef3fa' }, { label: '浅绿', value: '#eef6f0' }, { label: '浅粉', value: '#fbf0f3' }];
-const PAGE_BGS = [{ label: '默认', value: '' }, { label: '暖灰', value: '#e7e6ea' }, { label: '浅灰', value: '#f3f4f6' }, { label: '暖黄', value: '#f8eed5' }, { label: '浅蓝', value: '#eef5ff' }, { label: '浅绿', value: '#eefaf1' }, { label: '浅粉', value: '#fff0f5' }, { label: '深灰', value: '#2c2c2e' }];
-const TEXT_COLORS = [{ label: '默认', value: '' }, { label: '深灰', value: '#2c2d30' }, { label: '黑', value: '#111111' }, { label: '灰', value: '#6e6e73' }, { label: '棕', value: '#775225' }, { label: '红', value: '#a23b2a' }, { label: '橙', value: '#b25e09' }, { label: '黄', value: '#8a6d00' }, { label: '绿', value: '#2e6b3f' }, { label: '蓝', value: '#1f5fa8' }, { label: '紫', value: '#5b3a9e' }, { label: '粉', value: '#a83a6e' }];
+const DOC_COLORS = [{ label: '默认', value: '' }, { label: '白', value: '#ffffff' }, { label: '纸灰', value: '#efedf1' }, { label: '暖白', value: '#faf6ec' }, { label: '暖黄', value: '#f8eed5' }, { label: '浅蓝', value: '#eef3fa' }, { label: '浅绿', value: '#eef6f0' }, { label: '浅粉', value: '#fbf0f3' }, { label: '深灰', value: '#1f1f1f' }, { label: '墨黑', value: '#111111' }, { label: '深蓝', value: '#172133' }, { label: '深棕', value: '#241d18' }];
+const PAGE_BGS = [{ label: '默认', value: '' }, { label: '暖灰', value: '#e7e6ea' }, { label: '浅灰', value: '#f3f4f6' }, { label: '暖黄', value: '#f8eed5' }, { label: '浅蓝', value: '#eef5ff' }, { label: '浅绿', value: '#eefaf1' }, { label: '浅粉', value: '#fff0f5' }, { label: '深灰', value: '#2c2c2e' }, { label: '深黑', value: '#161616' }];
+const TEXT_COLORS = [{ label: '默认', value: '' }, { label: '深灰', value: '#2c2d30' }, { label: '黑', value: '#111111' }, { label: '灰', value: '#6e6e73' }, { label: '棕', value: '#775225' }, { label: '红', value: '#a23b2a' }, { label: '橙', value: '#b25e09' }, { label: '黄', value: '#8a6d00' }, { label: '绿', value: '#2e6b3f' }, { label: '蓝', value: '#1f5fa8' }, { label: '紫', value: '#5b3a9e' }, { label: '粉', value: '#a83a6e' }, { label: '浅灰', value: '#c7c7cc' }, { label: '白', value: '#f5f5f7' }];
 const BLOCK_BGS = [{ label: '无', value: 'default', css: 'transparent' }, { label: '灰', value: 'gray', css: '#e9e8eb' }, { label: '棕', value: 'brown', css: '#e9e5e3' }, { label: '红', value: 'red', css: '#fbe4e4' }, { label: '橙', value: 'orange', css: '#f6e9d9' }, { label: '黄', value: 'yellow', css: '#fbf3db' }, { label: '绿', value: 'green', css: '#ddedea' }, { label: '蓝', value: 'blue', css: '#ddebf1' }, { label: '紫', value: 'purple', css: '#eae4f2' }, { label: '粉', value: 'pink', css: '#f4dfeb' }];
 const INLINE_TEXT_COLORS = [{ label: '默认', value: 'default', css: '#1d1d1f' }, { label: '灰', value: 'gray', css: '#9b9a97' }, { label: '棕', value: 'brown', css: '#64473a' }, { label: '紫', value: 'purple', css: '#8b4fc0' }, { label: '蓝', value: 'blue', css: '#3b82f6' }, { label: '粉', value: 'pink', css: '#e0448c' }, { label: '红', value: 'red', css: '#e03e3e' }, { label: '橙', value: 'orange', css: '#e8841a' }, { label: '黄', value: 'yellow', css: '#e2b203' }, { label: '绿', value: 'green', css: '#1fa971' }];
 const SEPARATORS = [{ label: '常规', value: 'line' }, { label: '虚线', value: 'dashed' }, { label: '点线', value: 'dotted' }];
@@ -149,6 +149,14 @@ const fontStack = (font?: string): string | undefined => {
   return undefined;
 };
 const firstColor = (v?: string): string => ((v || '').trim().split(' ')[0] || '');
+const hexLuminance = (v?: string): number | null => {
+  const m = (v || '').trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return null;
+  let h = m[1];
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
 function countChars(blocks: any[]): number {
   let n = 0;
   const inline = (c: any): void => { if (!c) return; if (typeof c === 'string') { n += c.replace(/\s/g, '').length; return; } if (Array.isArray(c)) { c.forEach(inline); return; } if (c.type === 'text') { n += String(c.text || '').replace(/\s/g, '').length; return; } if (c.content) inline(c.content); };
@@ -954,8 +962,10 @@ export default function App() {
   const preset = STYLE_PRESETS.find((p) => p.id === (ps['style-preset'] || ''));
   const pageFont = fontStack(ps['font-family'] || preset?.font);
   const customPage = Boolean(preset || ps['doc-color'] || ps['page-bg'] || ps['text-color'] || ps['background-color'] || ps['page-bg-image']);
-  const themePage = theme === 'dark' && !customPage;
-  const sheetBg = ps['doc-color'] || preset?.sheet || firstColor(ps['background-color']) || (themePage ? '#1f1f1f' : '#fff');
+  const baseSheet = ps['doc-color'] || preset?.sheet || firstColor(ps['background-color']);
+  const sheetLum = hexLuminance(baseSheet);
+  const themePage = sheetLum !== null ? sheetLum < 128 : (theme === 'dark' && !customPage);
+  const sheetBg = baseSheet || (themePage ? '#1f1f1f' : '#fff');
   const pageBg = ps['page-bg'] || preset?.pageBg || (themePage ? '#161616' : '#f3f1ed');
   const pageBgImg = ps['page-bg-image'] || '';
   const textColor = ps['text-color'] || preset?.text || (themePage ? '#e8e8e8' : '#1d1d1f');
