@@ -329,6 +329,25 @@ test('topbar capsule hides while the inspector is open and can be closed from th
   assert.equal(await page!.locator('.tool-capsule').isVisible(), true, 'format capsule should return after closing inspector');
 });
 
+test('tasks view aggregates checklist items and today note opens', async () => {
+  const doc = await createDoc('E2E 任务视图页', [{ id: 'e2e-t1', type: 'checkListItem', props: { checked: false }, content: [{ type: 'text', text: 'E2E 待办事项', styles: {} }], children: [] }]);
+  await page!.goto(base + '/');
+  await page!.waitForSelector('.sidebar', { timeout: 10000 });
+  await page!.click('.sb-nav button:has-text("任务")');
+  await page!.waitForSelector('.task-row', { timeout: 8000 });
+  const row = page!.locator('.task-row').filter({ hasText: 'E2E 待办事项' }).first();
+  await row.waitFor({ timeout: 5000 });
+  await row.locator('.task-check').click();
+  await page!.waitForFunction(() => document.querySelector('.task-row .task-check')?.getAttribute('aria-checked') === 'true', undefined, { timeout: 4000 });
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.equal(saved.blocks.find((b: any) => b.id === 'e2e-t1').props.checked, true);
+
+  await page!.click('.sb-nav button:has-text("今日笔记")');
+  await page!.waitForFunction(() => /^\d{4}-\d{2}-\d{2}$/.test(document.querySelector('.doc-title-input')?.value || ''), undefined, { timeout: 8000 });
+  const blocks = await page!.evaluate(() => Array.from(document.querySelectorAll('.bn-inline-content')).map((el) => el.textContent || ''));
+  assert.ok(blocks.some((t) => t.includes('今日待办')), 'today note should include the default 今日待办 heading');
+});
+
 test('focus decoration can be toggled off again', async () => {
   const doc = await createDoc('E2E 焦点装饰页', [{ id: 'e2e-q1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '焦点切换测试', styles: {} }], children: [] }]);
   await page!.goto(base + '/doc/' + doc.id);
