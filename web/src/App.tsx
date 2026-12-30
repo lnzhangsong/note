@@ -3,7 +3,7 @@ import type { ChangeEvent, CSSProperties, FormEvent, ReactNode } from 'react';
 import { unzipSync } from 'fflate';
 import {
   AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Bold, Check, ChevronDown, ChevronRight, Code, Copy, Download, ExternalLink, Feather, FilePlus, FileText, Folder, FolderOpen, FolderPlus, Hash, Image as ImageIcon, Inbox, IndentDecrease, IndentIncrease, Info, Italic,
-  LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Monitor, Moon, MoreHorizontal, Palette, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Upload, Users, Workflow, X,
+  History, LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Monitor, Moon, MoreHorizontal, Palette, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Upload, Users, Workflow, X,
 } from 'lucide-react';
 import { api, ApiError } from './api';
 import { docPath, parseDocRoute } from './routing';
@@ -14,10 +14,11 @@ const EditorPane = lazy(() => import('./EditorPane'));
 
 type DocMeta = {
   id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string;
-  isStarred: boolean; pinned: boolean; parentId?: string; tags: string[]; createdAt: number; updatedAt: number; preview: string; snippet?: string;
+  isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; createdAt: number; updatedAt: number; preview: string; snippet?: string;
   pageStyle?: Record<string, string>; previewBlocks?: any[];
 };
-type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; tags: string[]; pageStyle?: Record<string, string>; blocks: any[]; createdAt: number; updatedAt: number };
+type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; pageStyle?: Record<string, string>; blocks: any[]; createdAt: number; updatedAt: number };
+type VersionInfo = { id: number; docId: string; title: string; reason: string; createdAt: number; textLength: number };
 type Space = { id: string; name: string; icon: string; createdAt: number };
 type Folder = { id: string; name: string; icon: string; parentId: string; spaceId: string; createdAt: number; updatedAt: number };
 type TemplateInfo = { id: string; name: string; category: string; icon: string; blockCount: number };
@@ -275,6 +276,14 @@ export default function App() {
   const [searching, setSearching] = useState(false);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [templateOpen, setTemplateOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [trashDocs, setTrashDocs] = useState<(DocMeta & { deletedAt: number })[]>([]);
+  const [trashBusy, setTrashBusy] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [versions, setVersions] = useState<VersionInfo[]>([]);
+  const [versionsBusy, setVersionsBusy] = useState(false);
+  const [editorEpoch, setEditorEpoch] = useState(0);
+  const skipEditorFlushRef = useRef(false);
   const [usingTemplateId, setUsingTemplateId] = useState<string | null>(null);
   const [spaceMenuOpen, setSpaceMenuOpen] = useState(false);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
@@ -315,7 +324,7 @@ export default function App() {
     showToast(e?.message || '操作失败', 'err');
   }, [showToast]);
 
-  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); }, []);
+  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); setVersionsOpen(false); }, []);
 
   const goHome = useCallback(() => { clearDoc(); syncDocRoute(null, 'push'); }, [clearDoc]);
 
@@ -599,13 +608,72 @@ export default function App() {
   const deleteDoc = async () => {
     if (!doc) return;
     const childCount = docs.filter((d) => d.parentId === doc.id).length;
-    if (!window.confirm(`删除「${doc.title || '未命名文档'}」？${childCount ? `其下 ${childCount} 篇子文档将一并删除。` : ''}此操作不可撤销。`)) return;
+    if (!window.confirm(`将「${doc.title || '未命名文档'}」移入回收站？${childCount ? `其下 ${childCount} 篇子文档将一并移入。` : ''}可在回收站恢复。`)) return;
     try {
       await api(`/api/documents/${doc.id}`, { method: 'DELETE' });
       setDocs((prev) => prev.filter((d) => d.id !== doc.id));
       goHome();
       await refreshDocs();
     } catch (e) { handleError(e); }
+  };
+
+  const openTrash = async () => {
+    setTrashOpen(true); setTrashBusy(true);
+    try { setTrashDocs(await api('/api/trash')); }
+    catch (e) { handleError(e); }
+    finally { setTrashBusy(false); }
+  };
+  const restoreFromTrash = async (id: string) => {
+    setTrashBusy(true);
+    try {
+      await api(`/api/trash/${id}/restore`, { method: 'POST' });
+      setTrashDocs(await api('/api/trash'));
+      await refreshDocs();
+      showToast('已从回收站恢复');
+    } catch (e) { handleError(e); } finally { setTrashBusy(false); }
+  };
+  const deleteForever = async (m: DocMeta) => {
+    if (!window.confirm(`永久删除「${m.title || '未命名文档'}」？其子文档与版本历史将一并删除，无法恢复。`)) return;
+    setTrashBusy(true);
+    try {
+      await api(`/api/trash/${m.id}`, { method: 'DELETE' });
+      setTrashDocs(await api('/api/trash'));
+      showToast('已永久删除');
+    } catch (e) { handleError(e); } finally { setTrashBusy(false); }
+  };
+
+  const refreshVersions = async (id: string) => {
+    try { setVersions(await api<VersionInfo[]>(`/api/documents/${id}/versions`)); }
+    catch (e) { handleError(e); }
+  };
+  const openVersions = async () => {
+    if (!doc) return;
+    setVersionsOpen(true); setVersionsBusy(true);
+    try { await refreshVersions(doc.id); }
+    finally { setVersionsBusy(false); }
+  };
+  const createVersion = async () => {
+    if (!doc) return;
+    setVersionsBusy(true);
+    try {
+      await api(`/api/documents/${doc.id}/versions`, { method: 'POST' });
+      await refreshVersions(doc.id);
+      showToast('已创建快照');
+    } catch (e) { handleError(e); } finally { setVersionsBusy(false); }
+  };
+  const restoreVersion = async (v: VersionInfo) => {
+    if (!doc) return;
+    if (!window.confirm(`恢复到 ${new Date(v.createdAt).toLocaleString('zh-CN')} 的快照？当前内容会先保存为「恢复前备份」。`)) return;
+    setVersionsBusy(true);
+    try {
+      await api(`/api/documents/${doc.id}/versions/${v.id}/restore`, { method: 'POST' });
+      skipEditorFlushRef.current = true;
+      await openDoc(doc.id, { route: 'none' });
+      setEditorEpoch((n) => n + 1);
+      await refreshDocs();
+      showToast('已恢复版本');
+      setVersionsOpen(false);
+    } catch (e) { skipEditorFlushRef.current = false; handleError(e); } finally { setVersionsBusy(false); }
   };
 
   const addTag = async () => {
@@ -933,6 +1001,7 @@ export default function App() {
           <button className='ghost-btn sb-theme-btn' title='切换主题（深色 / 浅色 / 跟随系统）' onClick={() => setThemePref((t) => (t === 'dark' ? 'light' : t === 'light' ? 'system' : 'dark'))}>
             {themePref === 'system' ? <Monitor size={15} /> : theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {themePref === 'system' ? '跟随系统' : theme === 'dark' ? '浅色' : '深色'}
           </button>
+          <button className='ghost-btn' onClick={() => void openTrash()}><Trash2 size={15} /> 回收站</button>
           <button className='ghost-btn' onClick={onPickFile} disabled={importing}>{importing ? <Loader2 size={15} className='spin' /> : <Upload size={15} />} 导入</button>
           <button className='ghost-btn' onClick={() => void logout()}><LogOut size={15} /> 退出</button>
           <input ref={fileRef} type='file' accept='.json,.md,.markdown,.txt,.zip,application/json,text/markdown,text/plain,application/zip' className='hidden-file' onChange={onImportFile} />
@@ -990,7 +1059,7 @@ export default function App() {
                 </div>
                 <div className='editor-body'>
                   {loadingDoc ? <div className='loading-doc'><Loader2 size={18} className='spin' /> 加载中…</div> : null}
-                  <Suspense fallback={<div className='loading-doc'><Loader2 size={18} className='spin' /> 加载编辑器…</div>}><EditorPane key={doc.id} docId={doc.id} blocks={doc.blocks} saveBlocks={saveBlocks} onReady={handleReady} onStatus={handleStatus} onOpenDoc={openDocFromBlock} mentionDocs={mentionDocs} /></Suspense>
+                  <Suspense fallback={<div className='loading-doc'><Loader2 size={18} className='spin' /> 加载编辑器…</div>}><EditorPane key={doc.id + ':' + editorEpoch} docId={doc.id} blocks={doc.blocks} saveBlocks={saveBlocks} onReady={handleReady} onStatus={handleStatus} onOpenDoc={openDocFromBlock} mentionDocs={mentionDocs} skipUnmountSaveRef={skipEditorFlushRef} /></Suspense>
                   {backlinks.length > 0 ? (
                     <div className='backlinks'>
                       <div className='backlinks-title'>反向链接 · {backlinks.length}</div>
@@ -1179,6 +1248,7 @@ export default function App() {
                         <button className='panel-action' onClick={() => void copyDoc()}><Copy size={15} /> 复制文档</button>
                         <button className='panel-action' onClick={exportMarkdown}><Download size={15} /> 导出 Markdown</button>
                         <button className='panel-action' onClick={exportJson}><Download size={15} /> 导出 JSON</button>
+                        <button className='panel-action' onClick={() => void openVersions()}><History size={15} /> 版本历史</button>
                         <button className='panel-action danger' onClick={() => void deleteDoc()}><Trash2 size={15} /> 删除文档</button>
                         <div className='panel-hint'>对比 Craft：作者 / 备份 / 文档审查（语法、结构、语气、清晰度）等未提供。</div>
                       </div>
@@ -1188,6 +1258,7 @@ export default function App() {
                         <button className='panel-action' onClick={() => { setInspectorOpen(false); titleInputRef.current?.focus(); titleInputRef.current?.select(); }}><Pencil size={15} /> 重命名</button>
                         <button className='panel-action' onClick={() => void copyDoc()}><Copy size={15} /> 复制为新文档</button>
                         <button className='panel-action' onClick={() => void patchDoc(doc.id, { isStarred: !doc.isStarred })}><Star size={15} /> {doc.isStarred ? '取消收藏' : '收藏文档'}</button>
+                        <button className='panel-action' onClick={() => void openVersions()}><History size={15} /> 版本历史</button>
                         <button className='panel-action' onClick={() => { showToast('请使用浏览器查找：Ctrl/⌘ + F'); }}><Search size={15} /> 在页面中查找</button>
                       </div>
                     )}
@@ -1268,6 +1339,62 @@ export default function App() {
               ))}
               {docs.filter((d) => d.id !== doc?.id).length === 0 ? <div className='section-empty'>还没有其他文档可链接</div> : null}
             </div>
+          </div>
+        </div>
+      ) : null}
+      {trashOpen ? (
+        <div className='modal-backdrop' onClick={() => setTrashOpen(false)}>
+          <div className='modal trash-modal' onClick={(e) => e.stopPropagation()}>
+            <div className='modal-head'>
+              <div><h2>回收站</h2><p>删除的文档会先移入这里，可恢复或永久删除</p></div>
+              <button className='icon-btn' onClick={() => setTrashOpen(false)}><X size={18} /></button>
+            </div>
+            {trashBusy ? <div className='modal-loading'><Loader2 size={18} className='spin' /> 正在读取回收站…</div>
+              : trashDocs.length === 0 ? <div className='modal-loading'>回收站是空的</div>
+              : (
+                <div className='trash-list'>
+                  {trashDocs.map((m) => (
+                    <div key={m.id} className='trash-row'>
+                      <span className='trash-icon'>{m.icon || '📄'}</span>
+                      <div className='trash-info'>
+                        <div className='trash-title'>{m.title || '未命名文档'}</div>
+                        <div className='trash-meta'>删除于 {new Date(m.deletedAt).toLocaleString('zh-CN')}</div>
+                      </div>
+                      <button className='ghost-btn bordered' disabled={trashBusy} onClick={() => void restoreFromTrash(m.id)}>恢复</button>
+                      <button className='ghost-btn bordered trash-danger' disabled={trashBusy} onClick={() => void deleteForever(m)}>永久删除</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+          </div>
+        </div>
+      ) : null}
+      {versionsOpen && doc ? (
+        <div className='modal-backdrop' onClick={() => setVersionsOpen(false)}>
+          <div className='modal version-modal' onClick={(e) => e.stopPropagation()}>
+            <div className='modal-head'>
+              <div><h2>版本历史</h2><p>编辑时会自动保留快照（5 分钟内不重复），也可以手动创建</p></div>
+              <div className='version-head-actions'>
+                <button className='pill-btn' disabled={versionsBusy} onClick={() => void createVersion()}><Plus size={14} /> 创建快照</button>
+                <button className='icon-btn' onClick={() => setVersionsOpen(false)}><X size={18} /></button>
+              </div>
+            </div>
+            {versionsBusy && versions.length === 0 ? <div className='modal-loading'><Loader2 size={18} className='spin' /> 正在读取版本…</div>
+              : versions.length === 0 ? <div className='modal-loading'>还没有历史快照。编辑文档后会自动生成，或点击右上角「创建快照」。</div>
+              : (
+                <div className='trash-list'>
+                  {versions.map((v) => (
+                    <div key={v.id} className='trash-row'>
+                      <span className='trash-icon'><History size={16} /></span>
+                      <div className='trash-info'>
+                        <div className='trash-title'>{v.title || '未命名文档'} <span className='version-reason'>{v.reason === 'manual' ? '手动快照' : v.reason === 'before-restore' ? '恢复前备份' : '自动快照'}</span></div>
+                        <div className='trash-meta'>{new Date(v.createdAt).toLocaleString('zh-CN')} · {v.textLength} 字符</div>
+                      </div>
+                      <button className='ghost-btn bordered' disabled={versionsBusy} onClick={() => void restoreVersion(v)}>恢复此版本</button>
+                    </div>
+                  ))}
+                </div>
+              )}
           </div>
         </div>
       ) : null}

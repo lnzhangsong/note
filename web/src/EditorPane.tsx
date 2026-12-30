@@ -11,8 +11,8 @@ import { observeRichLayout } from './editor/richLayout';
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
-export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, mentionDocs }: {
-  docId: string; blocks: any[]; saveBlocks: (id: string, blocks: any[]) => Promise<void>; onReady: (editor: any) => void; onStatus: (s: SaveState) => void; onOpenDoc: (id: string) => void; mentionDocs: { id: string; title: string; icon: string }[];
+export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, mentionDocs, skipUnmountSaveRef }: {
+  docId: string; blocks: any[]; saveBlocks: (id: string, blocks: any[]) => Promise<void>; onReady: (editor: any) => void; onStatus: (s: SaveState) => void; onOpenDoc: (id: string) => void; mentionDocs: { id: string; title: string; icon: string }[]; skipUnmountSaveRef?: { current: boolean };
 }) {
   const linkClickRef = useRef<(ev: MouseEvent, ed: any) => boolean>(() => true);
   const editor = useCreateBlockNote({
@@ -95,6 +95,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   useEffect(() => {
     return () => {
       if (timer.current) window.clearTimeout(timer.current);
+      if (skipUnmountSaveRef?.current) { skipUnmountSaveRef.current = false; return; }
       const b = pending.current;
       if (b) saveRef.current(docId, b).catch(() => {});
     };

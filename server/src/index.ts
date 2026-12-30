@@ -44,6 +44,11 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS spaces (id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', parent_id TEXT NOT NULL DEFAULT '', space_id TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS document_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, doc_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+    blocks TEXT NOT NULL DEFAULT '[]', reason TEXT NOT NULL DEFAULT 'auto', created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_versions_doc ON document_versions(doc_id, created_at DESC);
 `);
 
 function ensureColumn(table: string, col: string, ddl: string) {
@@ -59,6 +64,7 @@ ensureColumn('documents', 'tags', "TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('documents', 'search_text', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('documents', 'page_style', "TEXT NOT NULL DEFAULT '{}'");
 ensureColumn('documents', 'parent_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('documents', 'deleted_at', 'INTEGER NOT NULL DEFAULT 0');
 
 function ensureDefaultSpace(): string {
   const existing = db.prepare('SELECT id FROM spaces ORDER BY created_at LIMIT 1').get() as any;
@@ -157,8 +163,8 @@ function slimPreviewValue(v: any, depth: number): any {
 }
 
 type DocOpts = { id?: string; spaceId?: string; folderId?: string; parentId?: string; cover?: string; tags?: string[]; isStarred?: boolean; pinned?: boolean; pageStyle?: Record<string, string> };
-type DocRow = { id: string; title: string; icon: string; cover: string; space_id: string; folder_id: string; is_starred: number; pinned: number; parent_id: string; tags: string; search_text: string; page_style: string; blocks: string; created_at: number; updated_at: number };
-type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; tags: string[]; pageStyle: Record<string, string>; blocks: any[]; createdAt: number; updatedAt: number };
+type DocRow = { id: string; title: string; icon: string; cover: string; space_id: string; folder_id: string; is_starred: number; pinned: number; parent_id: string; tags: string; search_text: string; page_style: string; blocks: string; created_at: number; updated_at: number; deleted_at?: number };
+type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; pageStyle: Record<string, string>; blocks: any[]; createdAt: number; updatedAt: number };
 
 function sanitizePageStyle(input: unknown): Record<string, string> {
   const out: Record<string, string> = {};
@@ -223,6 +229,7 @@ function rowToDoc(row: DocRow): Doc {
   return {
     id: row.id, title: row.title, icon: row.icon, cover: row.cover || '',
     spaceId: row.space_id || DEFAULT_SPACE_ID, folderId: row.folder_id || '', parentId: row.parent_id || '',
+    deletedAt: row.deleted_at || 0,
     isStarred: Boolean(row.is_starred), pinned: Boolean(row.pinned), tags: parseTags(row.tags),
     pageStyle: parsePageStyle(row.page_style), blocks, createdAt: row.created_at, updatedAt: row.updated_at,
   };
@@ -232,6 +239,7 @@ function toMeta(row: DocRow) {
   return {
     id: row.id, title: row.title, icon: row.icon, cover: row.cover || '',
     spaceId: row.space_id || DEFAULT_SPACE_ID, folderId: row.folder_id || '', parentId: row.parent_id || '',
+    deletedAt: row.deleted_at || 0,
     isStarred: Boolean(row.is_starred), pinned: Boolean(row.pinned), tags: parseTags(row.tags),
     createdAt: row.created_at, updatedAt: row.updated_at, preview: extractPreview(row.blocks),
     pageStyle: parsePageStyle(row.page_style), previewBlocks: previewBlocksFromJson(row.blocks),
@@ -280,7 +288,7 @@ async function materializePageCards(blocks: any[], spaceId: string, folderId: st
 /** Mark pageLink targets as child documents of the document containing the card. Returns how many parents changed. */
 function linkChildDocs(blocks: any[], parentId: string): number {
   let changed = 0;
-  const update = db.prepare("UPDATE documents SET parent_id = ? WHERE id = ? AND (parent_id IS NULL OR parent_id = '')");
+  const update = db.prepare("UPDATE documents SET parent_id = ? WHERE id = ? AND (parent_id IS NULL OR parent_id = '') AND deleted_at = 0");
   for (const b of blocks || []) {
     if (b?.type === 'pageLink' && b?.props?.docId) {
       const childId = String(b.props.docId);
@@ -300,7 +308,7 @@ function linkChildDocs(blocks: any[], parentId: string): number {
 
 /** Backfill parent_id for existing imported pageCards (Craft embeds child page content inside the parent block). */
 function backfillParentIds(): void {
-  const rows = db.prepare('SELECT id, blocks FROM documents').all() as { id: string; blocks: string }[];
+  const rows = db.prepare('SELECT id, blocks FROM documents WHERE deleted_at = 0').all() as { id: string; blocks: string }[];
   for (const row of rows) {
     try { const blocks = JSON.parse(row.blocks || '[]'); if (Array.isArray(blocks)) linkChildDocs(blocks, row.id); } catch { /* ignore */ }
   }
@@ -327,6 +335,36 @@ function collectDescendantIds(rootId: string): string[] {
     }
   }
   return out;
+}
+
+const VERSION_INTERVAL_MS = 5 * 60 * 1000;
+const MAX_VERSIONS_PER_DOC = 50;
+
+/** Snapshot the current title + blocks of a document into version history. */
+function saveVersion(docId: string, reason = 'auto', force = false): number | null {
+  const row = db.prepare('SELECT title, blocks FROM documents WHERE id = ? AND deleted_at = 0').get(docId) as { title: string; blocks: string } | undefined;
+  if (!row) return null;
+  const now = Date.now();
+  if (!force) {
+    const last = db.prepare('SELECT created_at FROM document_versions WHERE doc_id = ? ORDER BY created_at DESC LIMIT 1').get(docId) as { created_at: number } | undefined;
+    if (last && now - last.created_at < VERSION_INTERVAL_MS) return null;
+  }
+  const res = db.prepare('INSERT INTO document_versions (doc_id, title, blocks, reason, created_at) VALUES (?, ?, ?, ?, ?)').run(docId, row.title, row.blocks, reason, now);
+  const extra = db.prepare('SELECT id FROM document_versions WHERE doc_id = ? ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?').all(docId, MAX_VERSIONS_PER_DOC) as { id: number }[];
+  if (extra.length) {
+    const del = db.prepare('DELETE FROM document_versions WHERE id = ?');
+    for (const v of extra) del.run(v.id);
+  }
+  return Number(res.lastInsertRowid);
+}
+
+function listVersions(docId: string) {
+  const rows = db.prepare('SELECT id, title, blocks, reason, created_at FROM document_versions WHERE doc_id = ? ORDER BY created_at DESC, id DESC').all(docId) as { id: number; title: string; blocks: string; reason: string; created_at: number }[];
+  return rows.map((r) => {
+    let count = 0;
+    try { count = blocksText(JSON.parse(r.blocks || '[]')).length; } catch { count = 0; }
+    return { id: r.id, docId, title: r.title, reason: r.reason, createdAt: r.created_at, textLength: count };
+  });
 }
 
 /** Rewrite in-app document references (pageLink.docId and inline doc links) to duplicated document ids. */
@@ -558,7 +596,7 @@ async function main() {
 
   // ---------- documents ----------
   app.get('/api/documents', { preHandler: requireAuth }, async () => {
-    const rows = db.prepare('SELECT * FROM documents ORDER BY pinned DESC, updated_at DESC').all() as unknown as DocRow[];
+    const rows = db.prepare('SELECT * FROM documents WHERE deleted_at = 0 ORDER BY pinned DESC, updated_at DESC').all() as unknown as DocRow[];
     return rows.map(toMeta);
   });
 
@@ -578,7 +616,7 @@ async function main() {
 
   app.get('/api/documents/:id', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const row = db.prepare('SELECT * FROM documents WHERE id = ?').get(id) as unknown as DocRow | undefined;
+    const row = db.prepare('SELECT * FROM documents WHERE id = ? AND deleted_at = 0').get(id) as unknown as DocRow | undefined;
     if (!row) return reply.code(404).send({ error: 'not found' });
     return rowToDoc(row);
   });
@@ -586,10 +624,12 @@ async function main() {
   app.put('/api/documents/:id', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = (request.body || {}) as any;
-    const row = db.prepare('SELECT id FROM documents WHERE id = ?').get(id);
+    const row = db.prepare('SELECT id FROM documents WHERE id = ? AND deleted_at = 0').get(id);
     if (!row) return reply.code(404).send({ error: 'not found' });
     if (body.blocks !== undefined && !Array.isArray(body.blocks)) return reply.code(400).send({ error: 'blocks must be an array' });
     const now = Date.now();
+    // Keep a throttled snapshot of the previous content before applying an edit.
+    if (Array.isArray(body.blocks)) saveVersion(id, 'auto');
     const sets: string[] = ['updated_at = ?']; const values: any[] = [now];
     if (typeof body.title === 'string') { sets.push('title = ?'); values.push(body.title); }
     if (typeof body.icon === 'string') { sets.push('icon = ?'); values.push(body.icon.slice(0, 24)); }
@@ -610,13 +650,70 @@ async function main() {
 
   app.delete('/api/documents/:id', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const exists = db.prepare('SELECT 1 FROM documents WHERE id = ?').get(id);
+    const exists = db.prepare('SELECT 1 FROM documents WHERE id = ? AND deleted_at = 0').get(id);
     if (!exists) return reply.code(404).send({ error: 'not found' });
     const ids = [id, ...collectDescendantIds(id)];
-    const del = db.prepare('DELETE FROM documents WHERE id = ?');
+    const now = Date.now();
+    const mark = db.prepare('UPDATE documents SET deleted_at = ? WHERE id = ? AND deleted_at = 0');
     db.exec('BEGIN');
     try {
-      for (const did of ids) del.run(did);
+      for (const did of ids) mark.run(now, did);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    return { ok: true, deleted: ids.length, deletedIds: ids, trashed: true, deletedAt: now };
+  });
+
+  app.get('/api/trash', { preHandler: requireAuth }, async () => {
+    const rows = db.prepare('SELECT * FROM documents WHERE deleted_at > 0 ORDER BY deleted_at DESC').all() as unknown as DocRow[];
+    return rows.map((r) => ({ ...toMeta(r), deletedAt: r.deleted_at || 0 }));
+  });
+
+  app.post('/api/trash/:id/restore', { preHandler: requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const root = db.prepare('SELECT * FROM documents WHERE id = ? AND deleted_at > 0').get(id) as unknown as DocRow | undefined;
+    if (!root) return reply.code(404).send({ error: '回收站中未找到该文档' });
+    const batch = root.deleted_at || 0;
+    const descendants = collectDescendantIds(id).filter((cid) => {
+      const r = db.prepare('SELECT deleted_at FROM documents WHERE id = ?').get(cid) as { deleted_at?: number } | undefined;
+      return r && (r.deleted_at || 0) === batch;
+    });
+    const ids = [id, ...descendants];
+    const restore = db.prepare('UPDATE documents SET deleted_at = 0 WHERE id = ?');
+    let parentOrphaned = false;
+    if (root.parent_id) {
+      const p = db.prepare('SELECT deleted_at FROM documents WHERE id = ?').get(root.parent_id) as { deleted_at?: number } | undefined;
+      parentOrphaned = !p || (p.deleted_at || 0) > 0;
+    }
+    db.exec('BEGIN');
+    try {
+      for (const did of ids) restore.run(did);
+      if (parentOrphaned) db.prepare('UPDATE documents SET parent_id = ? WHERE id = ?').run('', id);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    const row = db.prepare('SELECT * FROM documents WHERE id = ?').get(id) as unknown as DocRow;
+    return { ok: true, restored: ids.length, document: rowToDoc(row) };
+  });
+
+  app.delete('/api/trash/:id', { preHandler: requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const root = db.prepare('SELECT 1 FROM documents WHERE id = ? AND deleted_at > 0').get(id);
+    if (!root) return reply.code(404).send({ error: '回收站中未找到该文档' });
+    // Only wipe descendants that are still in the trash; a child restored to the library must survive.
+    const ids = [id, ...collectDescendantIds(id).filter((cid) => {
+      const r = db.prepare('SELECT deleted_at FROM documents WHERE id = ?').get(cid) as { deleted_at?: number } | undefined;
+      return Boolean(r && (r.deleted_at || 0) > 0);
+    })];
+    const delDoc = db.prepare('DELETE FROM documents WHERE id = ?');
+    const delVer = db.prepare('DELETE FROM document_versions WHERE doc_id = ?');
+    db.exec('BEGIN');
+    try {
+      for (const did of ids) { delVer.run(did); delDoc.run(did); }
       db.exec('COMMIT');
     } catch (e) {
       db.exec('ROLLBACK');
@@ -625,9 +722,49 @@ async function main() {
     return { ok: true, deleted: ids.length, deletedIds: ids };
   });
 
+  app.get('/api/documents/:id/versions', { preHandler: requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const row = db.prepare('SELECT 1 FROM documents WHERE id = ? AND deleted_at = 0').get(id);
+    if (!row) return reply.code(404).send({ error: 'not found' });
+    return listVersions(id);
+  });
+
+  app.post('/api/documents/:id/versions', { preHandler: requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const vid = saveVersion(id, 'manual', true);
+    if (vid === null) return reply.code(404).send({ error: 'not found' });
+    return reply.code(201).send({ ok: true, id: vid });
+  });
+
+  app.get('/api/documents/:id/versions/:versionId', { preHandler: requireAuth }, async (request, reply) => {
+    const { id, versionId } = request.params as { id: string; versionId: string };
+    const row = db.prepare('SELECT * FROM document_versions WHERE id = ? AND doc_id = ?').get(Number(versionId), id) as { id: number; doc_id: string; title: string; blocks: string; reason: string; created_at: number } | undefined;
+    if (!row) return reply.code(404).send({ error: '版本不存在' });
+    let blocks: any[] = [];
+    try { const parsed = JSON.parse(row.blocks || '[]'); blocks = Array.isArray(parsed) ? parsed : []; } catch { /* empty */ }
+    return { id: row.id, docId: row.doc_id, title: row.title, blocks, reason: row.reason, createdAt: row.created_at };
+  });
+
+  app.post('/api/documents/:id/versions/:versionId/restore', { preHandler: requireAuth }, async (request, reply) => {
+    const { id, versionId } = request.params as { id: string; versionId: string };
+    const row = db.prepare('SELECT id FROM documents WHERE id = ? AND deleted_at = 0').get(id);
+    if (!row) return reply.code(404).send({ error: 'not found' });
+    const ver = db.prepare('SELECT title, blocks FROM document_versions WHERE id = ? AND doc_id = ?').get(Number(versionId), id) as { title: string; blocks: string } | undefined;
+    if (!ver) return reply.code(404).send({ error: '版本不存在' });
+    saveVersion(id, 'before-restore', true);
+    let blocks: any[] = [];
+    try { const parsed = JSON.parse(ver.blocks || '[]'); blocks = Array.isArray(parsed) ? parsed : []; } catch { blocks = []; }
+    const now = Date.now();
+    db.prepare('UPDATE documents SET title = ?, blocks = ?, search_text = ?, updated_at = ? WHERE id = ?')
+      .run(ver.title || '未命名文档', JSON.stringify(blocks), blocksText(blocks).slice(0, 200000), now, id);
+    linkChildDocs(blocks, id);
+    const updated = db.prepare('SELECT * FROM documents WHERE id = ?').get(id) as unknown as DocRow;
+    return { ok: true, document: rowToDoc(updated) };
+  });
+
   app.post('/api/documents/:id/duplicate', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const rows = db.prepare('SELECT * FROM documents').all() as unknown as DocRow[];
+    const rows = db.prepare('SELECT * FROM documents WHERE deleted_at = 0').all() as unknown as DocRow[];
     const root = rows.find((r) => r.id === id);
     if (!root) return reply.code(404).send({ error: 'not found' });
     const childrenByParent = new Map<string, DocRow[]>();
@@ -673,7 +810,7 @@ async function main() {
   app.get('/api/search', { preHandler: requireAuth }, async (request) => {
     const q = String((request.query as any).q || '').trim();
     if (!q) return [];
-    const rows = db.prepare('SELECT * FROM documents WHERE instr(lower(title), lower(?)) > 0 OR instr(lower(search_text), lower(?)) > 0 ORDER BY updated_at DESC LIMIT 50').all(q, q) as unknown as DocRow[];
+    const rows = db.prepare('SELECT * FROM documents WHERE deleted_at = 0 AND (instr(lower(title), lower(?)) > 0 OR instr(lower(search_text), lower(?)) > 0) ORDER BY updated_at DESC LIMIT 50').all(q, q) as unknown as DocRow[];
     return rows.map((r) => {
       const meta = toMeta(r);
       const text = r.search_text || '';
@@ -692,7 +829,7 @@ async function main() {
 
   app.get('/api/documents/:id/backlinks', { preHandler: requireAuth }, async (request) => {
     const { id } = request.params as { id: string };
-    const rows = db.prepare('SELECT * FROM documents WHERE id != ?').all(id) as unknown as DocRow[];
+    const rows = db.prepare('SELECT * FROM documents WHERE id != ? AND deleted_at = 0').all(id) as unknown as DocRow[];
     const out: any[] = [];
     for (const row of rows) {
       let found = false;

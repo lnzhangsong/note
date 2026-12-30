@@ -158,3 +158,63 @@ test('folders support icon editing and document counts data', async () => {
   const doc = await api('/api/documents', { body: { title: '文件夹内文档', spaceId, folderId: folder.body.id } });
   assert.equal(doc.body.folderId, folder.body.id);
 });
+
+test('trash soft-deletes, restores and permanently deletes document trees', async () => {
+  const spaces = await api('/api/spaces');
+  const spaceId = spaces.body[0].id;
+  const child = await api('/api/documents', { body: { title: '回收站子页', spaceId } });
+  const parent = await api('/api/documents', { body: { title: '回收站父页', spaceId, blocks: [{ id: 'tr1', type: 'pageLink', props: { docId: child.body.id, title: '回收站子页', icon: '📄' }, children: [] }] } });
+  const del = await api('/api/documents/' + parent.body.id, { method: 'DELETE' });
+  assert.equal(del.status, 200);
+  assert.equal(del.body.trashed, true);
+  const metas = (await api('/api/documents')).body;
+  assert.equal(metas.some((d: any) => d.id === parent.body.id || d.id === child.body.id), false);
+  assert.equal((await api('/api/documents/' + parent.body.id)).status, 404);
+  const trash = (await api('/api/trash')).body;
+  assert.ok(trash.some((d: any) => d.id === parent.body.id));
+  assert.ok(trash.some((d: any) => d.id === child.body.id));
+
+  const restored = await api('/api/trash/' + parent.body.id + '/restore', { method: 'POST' });
+  assert.equal(restored.status, 200);
+  assert.equal(restored.body.restored, 2);
+  const afterRestore = (await api('/api/documents')).body;
+  assert.ok(afterRestore.some((d: any) => d.id === parent.body.id));
+  assert.equal(afterRestore.find((d: any) => d.id === child.body.id).parentId, parent.body.id);
+
+  await api('/api/documents/' + parent.body.id, { method: 'DELETE' });
+  const wipe = await api('/api/trash/' + parent.body.id, { method: 'DELETE' });
+  assert.equal(wipe.status, 200);
+  assert.equal(wipe.body.deleted, 2);
+  const trashAfter = (await api('/api/trash')).body;
+  assert.equal(trashAfter.some((d: any) => d.id === parent.body.id || d.id === child.body.id), false);
+});
+
+test('version history snapshots edits, manual snapshots and restores', async () => {
+  const spaces = await api('/api/spaces');
+  const spaceId = spaces.body[0].id;
+  const textBlock = (id: string, text: string) => ({ id, type: 'paragraph', props: {}, content: [{ type: 'text', text, styles: {} }], children: [] });
+  const doc = await api('/api/documents', { body: { title: '版本页', spaceId, blocks: [textBlock('v1', '第一版内容')] } });
+  const id = doc.body.id;
+  await api('/api/documents/' + id, { method: 'PUT', body: { blocks: [textBlock('v1', '第二版内容')] } });
+  await api('/api/documents/' + id, { method: 'PUT', body: { blocks: [textBlock('v1', '第三版内容')] } });
+  let versions = (await api('/api/documents/' + id + '/versions')).body;
+  assert.equal(versions.length, 1, 'auto snapshots are throttled within 5 minutes');
+  const manual = await api('/api/documents/' + id + '/versions', { method: 'POST' });
+  assert.equal(manual.status, 201);
+  versions = (await api('/api/documents/' + id + '/versions')).body;
+  assert.equal(versions.length, 2);
+
+  let oldVersionId = 0;
+  for (const v of versions) {
+    const detail = (await api('/api/documents/' + id + '/versions/' + v.id)).body;
+    if (JSON.stringify(detail.blocks).includes('第一版内容')) oldVersionId = v.id;
+  }
+  assert.ok(oldVersionId > 0, 'expected snapshot of first version');
+  const restore = await api('/api/documents/' + id + '/versions/' + oldVersionId + '/restore', { method: 'POST' });
+  assert.equal(restore.status, 200);
+  assert.ok(JSON.stringify(restore.body.document.blocks).includes('第一版内容'));
+  const current = (await api('/api/documents/' + id)).body;
+  assert.ok(JSON.stringify(current.blocks).includes('第一版内容'));
+  versions = (await api('/api/documents/' + id + '/versions')).body;
+  assert.ok(versions.some((v: any) => v.reason === 'before-restore'), 'restoring creates a safety snapshot');
+});

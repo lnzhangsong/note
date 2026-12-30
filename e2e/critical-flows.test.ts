@@ -164,3 +164,52 @@ test('theme can follow the operating system preference', async () => {
   await page!.waitForFunction(() => document.documentElement.dataset.theme === 'dark', undefined, { timeout: 3000 });
   assert.deepEqual(pageErrors, []);
 });
+
+test('version history restores content and trash restores or wipes documents', async () => {
+  const block = (text: string) => ({ id: 'e2e-v1', type: 'paragraph', props: {}, content: [{ type: 'text', text, styles: {} }], children: [] });
+  const doc = await createDoc('E2E 版本与回收站页', [block('第一版 E2E 内容')]);
+
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 版本与回收站页'), undefined, { timeout: 10000 });
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.click('button[title="信息"]');
+  await page!.click('.panel-action:has-text("版本历史")');
+  await page!.waitForSelector('.version-modal', { timeout: 5000 });
+  await page!.click('.version-modal button:has-text("创建快照")');
+  await page!.waitForSelector('.version-modal .trash-row', { timeout: 5000 });
+  await page!.click('.version-modal button.icon-btn');
+  await page!.waitForSelector('.version-modal', { state: 'hidden', timeout: 3000 });
+
+  const put = await context!.request.put(base + '/api/documents/' + doc.id, { data: { blocks: [block('第二版 E2E 内容')] } });
+  assert.equal(put.status(), 200);
+  await page!.reload();
+  await page!.waitForFunction(() => document.querySelector('.editor-host .bn-editor')?.textContent?.includes('第二版 E2E 内容'), undefined, { timeout: 10000 });
+
+  await page!.click('button[title="信息"]');
+  await page!.click('.panel-action:has-text("版本历史")');
+  await page!.waitForSelector('.version-modal .trash-row', { timeout: 5000 });
+  page!.once('dialog', (d) => d.accept());
+  await page!.click('.version-modal .trash-row button:has-text("恢复此版本")');
+  await page!.waitForSelector('.version-modal', { state: 'hidden', timeout: 8000 });
+  await page!.waitForFunction(() => document.querySelector('.editor-host .bn-editor')?.textContent?.includes('第一版 E2E 内容'), undefined, { timeout: 8000 });
+
+  assert.equal((await context!.request.delete(base + '/api/documents/' + doc.id)).status(), 200);
+  await page!.goto(base + '/');
+  await page!.waitForSelector('.sidebar', { timeout: 10000 });
+  await page!.click('.sidebar-foot button:has-text("回收站")');
+  await page!.waitForSelector('.trash-modal .trash-row', { timeout: 5000 });
+  assert.match(await page!.locator('.trash-modal').innerText(), /E2E 版本与回收站页/);
+  await page!.click('.trash-modal .trash-row button:has-text("恢复")');
+  await page!.waitForSelector('.trash-modal .trash-row', { state: 'hidden', timeout: 5000 });
+  await page!.click('.trash-modal button.icon-btn');
+  await page!.waitForSelector('.trash-modal', { state: 'hidden', timeout: 3000 });
+  await page!.waitForFunction(() => document.body.textContent?.includes('E2E 版本与回收站页'), undefined, { timeout: 5000 });
+
+  assert.equal((await context!.request.delete(base + '/api/documents/' + doc.id)).status(), 200);
+  await page!.click('.sidebar-foot button:has-text("回收站")');
+  await page!.waitForSelector('.trash-modal .trash-row', { timeout: 5000 });
+  page!.once('dialog', (d) => d.accept());
+  await page!.click('.trash-modal .trash-row button:has-text("永久删除")');
+  await page!.waitForSelector('.trash-modal .trash-row', { state: 'hidden', timeout: 5000 });
+  assert.equal((await context!.request.get(base + '/api/documents/' + doc.id)).status(), 404);
+});

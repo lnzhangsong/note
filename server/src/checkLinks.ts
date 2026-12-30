@@ -18,7 +18,9 @@ if (!fs.existsSync(dbPath)) {
 }
 
 const db = new DatabaseSync(dbPath);
-const rows = db.prepare('SELECT id, title, parent_id, blocks FROM documents').all() as { id: string; title: string; parent_id: string; blocks: string }[];
+const columns = db.prepare('PRAGMA table_info(documents)').all() as { name: string }[];
+const hasTrash = columns.some((c) => c.name === 'deleted_at');
+const rows = db.prepare(`SELECT id, title, parent_id, blocks FROM documents${hasTrash ? ' WHERE deleted_at = 0' : ''}`).all() as { id: string; title: string; parent_id: string; blocks: string }[];
 const byId = new Map(rows.map((r) => [r.id, r]));
 const issues: Issue[] = [];
 
