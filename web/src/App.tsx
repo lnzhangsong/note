@@ -344,6 +344,7 @@ export default function App() {
   const titleInputRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const coverFileRef = useRef<HTMLInputElement>(null);
+  const restoreFileRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string, kind: 'ok' | 'err' = 'ok') => {
@@ -726,6 +727,30 @@ export default function App() {
       setBackups(await api<BackupInfo[]>('/api/backups'));
       showToast('已创建备份');
     } catch (e) { handleError(e); } finally { setBackupsBusy(false); }
+  };
+
+  const restoreFromFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!window.confirm('从文件恢复会覆盖当前全部文档、文件夹与版本历史。恢复前会自动备份当前数据，确定继续？')) return;
+    setBackupsBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await api<{ safetyBackup: string; documents: number }>('/api/backups/restore-upload', { form: fd });
+      showToast(`已恢复 ${res.documents} 篇文档，恢复前数据已备份为 ${res.safetyBackup}`);
+      window.setTimeout(() => window.location.assign('/'), 600);
+    } catch (err) { handleError(err); } finally { setBackupsBusy(false); }
+  };
+  const restoreBackup = async (name: string) => {
+    if (!window.confirm('恢复此备份会覆盖当前全部文档、文件夹与版本历史。恢复前会自动备份当前数据，确定继续？')) return;
+    setBackupsBusy(true);
+    try {
+      const res = await api<{ safetyBackup: string; documents: number }>('/api/backups/' + encodeURIComponent(name) + '/restore', { method: 'POST' });
+      showToast(`已恢复 ${res.documents} 篇文档，恢复前数据已备份为 ${res.safetyBackup}`);
+      window.setTimeout(() => window.location.assign('/'), 600);
+    } catch (err) { handleError(err); } finally { setBackupsBusy(false); }
   };
 
   const refreshTasks = useCallback(async () => {
@@ -1655,12 +1680,15 @@ export default function App() {
         <div className='modal-backdrop' onClick={() => setBackupsOpen(false)}>
           <div className='modal trash-modal backup-modal' onClick={(e) => e.stopPropagation()}>
             <div className='modal-head'>
-              <div><h2>数据备份</h2><p>每日自动备份，保留最近 10 份；也可以立即创建并下载</p></div>
+              <div><h2>数据备份</h2><p>每日自动备份，保留最近 10 份；可立即备份、下载或从文件恢复</p></div>
               <div className='version-head-actions'>
+                <input type='file' accept='.db,application/octet-stream' style={{ display: 'none' }} ref={restoreFileRef} onChange={(e) => void restoreFromFile(e)} />
+                <button className='pill-btn' disabled={backupsBusy} title='选择备份文件恢复' onClick={() => restoreFileRef.current?.click()}><Upload size={14} /> 从文件恢复</button>
                 <button className='pill-btn' disabled={backupsBusy} onClick={() => void createBackup()}><Plus size={14} /> 立即备份</button>
                 <button className='icon-btn' onClick={() => setBackupsOpen(false)}><X size={18} /></button>
               </div>
             </div>
+            <div className='backup-note'>恢复会覆盖当前全部数据，恢复前会自动创建安全备份；上传的图片等附件不包含在数据库备份内。</div>
             {backupsBusy && backups.length === 0 ? <div className='modal-loading'><Loader2 size={18} className='spin' /> 正在读取备份…</div>
               : backups.length === 0 ? <div className='modal-loading'>还没有备份</div>
               : (
@@ -1672,6 +1700,7 @@ export default function App() {
                         <div className='trash-title'>{b.name}</div>
                         <div className='trash-meta'>{new Date(b.createdAt).toLocaleString('zh-CN')} · {(b.size / 1024).toFixed(0)} KB</div>
                       </div>
+                      <button className='ghost-btn bordered backup-restore' disabled={backupsBusy} title='用这个备份覆盖当前数据' onClick={() => void restoreBackup(b.name)}>恢复</button>
                       <a className='ghost-btn bordered' href={'/api/backups/' + encodeURIComponent(b.name)} download={b.name}>下载</a>
                     </div>
                   ))}

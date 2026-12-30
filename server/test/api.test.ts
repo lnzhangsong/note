@@ -275,3 +275,45 @@ test('search ranks title matches above body matches and requires every term', as
   await api('/api/documents/' + titleDoc.body.id, { method: 'DELETE' });
   await api('/api/documents/' + bodyDoc.body.id, { method: 'DELETE' });
 });
+
+test('backup restore rolls back data, keeps the session and creates a safety backup', async () => {
+  const spaces = await api('/api/spaces');
+  const before = await api('/api/documents', { body: { title: '恢复前文档', spaceId: spaces.body[0].id, blocks: [] } });
+  const backup = await api('/api/backups', { method: 'POST' });
+  const after = await api('/api/documents', { body: { title: '备份后新增文档', spaceId: spaces.body[0].id, blocks: [] } });
+  const badName = await api('/api/backups/not-a-backup.db/restore', { method: 'POST' });
+  assert.equal(badName.status, 400);
+  const restored = await api('/api/backups/' + backup.body.name + '/restore', { method: 'POST' });
+  assert.equal(restored.status, 200);
+  assert.ok(restored.body.safetyBackup && restored.body.safetyBackup !== backup.body.name);
+  const docs = (await api('/api/documents')).body;
+  assert.ok(docs.some((d: any) => d.id === before.body.id));
+  assert.ok(!docs.some((d: any) => d.id === after.body.id));
+  const list = await api('/api/backups');
+  assert.ok(list.body.some((b: any) => b.name === restored.body.safetyBackup));
+  const undo = await api('/api/backups/' + restored.body.safetyBackup + '/restore', { method: 'POST' });
+  assert.equal(undo.status, 200);
+  const docs2 = (await api('/api/documents')).body;
+  assert.ok(docs2.some((d: any) => d.id === after.body.id), 'safety backup can undo the restore');
+
+  // restore by uploading a backup file
+  const dl = await fetch(base + '/api/backups/' + restored.body.safetyBackup, { headers: { cookie } });
+  const bytes = await dl.arrayBuffer();
+  const extra = await api('/api/documents', { body: { title: '上传恢复应回滚', spaceId: spaces.body[0].id, blocks: [] } });
+  const fd = new FormData();
+  fd.append('file', new Blob([bytes]), 'backup.db');
+  const up = await fetch(base + '/api/backups/restore-upload', { method: 'POST', headers: { cookie }, body: fd });
+  assert.equal(up.status, 200);
+  const upBody: any = await up.json();
+  assert.ok(upBody.safetyBackup);
+  const docs3 = (await api('/api/documents')).body;
+  assert.ok(docs3.some((d: any) => d.id === after.body.id));
+  assert.ok(!docs3.some((d: any) => d.id === extra.body.id));
+
+  // an invalid upload is rejected and current data stays untouched
+  const badFd = new FormData();
+  badFd.append('file', new Blob(['not a sqlite database']), 'broken.db');
+  const badUp = await fetch(base + '/api/backups/restore-upload', { method: 'POST', headers: { cookie }, body: badFd });
+  assert.equal(badUp.status, 400);
+  assert.ok((await api('/api/documents')).body.some((d: any) => d.id === after.body.id));
+});

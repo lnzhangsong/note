@@ -432,3 +432,29 @@ test('quick open searches with highlights and opens results via keyboard', async
   await page!.keyboard.press('Escape');
   await page!.waitForFunction(() => !document.querySelector('.quick-panel'), undefined, { timeout: 3000 });
 });
+
+test('backup can be restored from the modal and rolls back later changes', async () => {
+  const before = await createDoc('E2E 恢复前文档', []);
+  const created = await context!.request.post(base + '/api/backups');
+  assert.equal(created.status(), 201);
+  const backupName = (await created.json()).name;
+  const after = await createDoc('E2E 恢复后新增文档', []);
+  await page!.goto(base + '/');
+  await page!.waitForSelector('.gallery-title', { timeout: 10000 });
+  await page!.waitForFunction(() => document.body.textContent?.includes('E2E 恢复后新增文档'), undefined, { timeout: 10000 });
+  await page!.click('.sidebar .sb-foot button[title="备份"]');
+  await page!.waitForSelector('.backup-modal', { timeout: 5000 });
+  await page!.waitForFunction((name) => Array.from(document.querySelectorAll('.backup-modal .trash-title')).some((el) => el.textContent === name), backupName, { timeout: 5000 });
+  const row = page!.locator('.backup-modal .trash-row').filter({ hasText: backupName });
+  page!.once('dialog', (d) => void d.accept());
+  await Promise.all([
+    page!.waitForNavigation({ waitUntil: 'load' }),
+    row.locator('button.backup-restore').click(),
+  ]);
+  await page!.waitForSelector('.gallery-title', { timeout: 10000 });
+  await page!.waitForFunction(() => !document.body.textContent?.includes('E2E 恢复后新增文档'), undefined, { timeout: 10000 });
+  const docs = await (await context!.request.get(base + '/api/documents')).json();
+  assert.ok(docs.some((d: any) => d.id === before.id), 'documents from the backup are restored');
+  assert.ok(!docs.some((d: any) => d.id === after.id), 'documents created after the backup are rolled back');
+  assert.ok(await page!.locator('.sidebar').count() > 0, 'session should still be valid after restore');
+});

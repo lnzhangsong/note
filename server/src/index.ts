@@ -75,7 +75,7 @@ function ensureDefaultSpace(): string {
   db.prepare('INSERT INTO spaces (id, name, icon, created_at) VALUES (?, ?, ?, ?)').run(id, '我的空间', '🏠', Date.now());
   return id;
 }
-const DEFAULT_SPACE_ID = ensureDefaultSpace();
+let DEFAULT_SPACE_ID = ensureDefaultSpace();
 db.prepare("UPDATE documents SET space_id = ? WHERE space_id IS NULL OR space_id = ''").run(DEFAULT_SPACE_ID);
 db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
 
@@ -407,6 +407,52 @@ function ensureDailyBackup() {
 ensureDailyBackup();
 const backupTimer = setInterval(ensureDailyBackup, 60 * 60 * 1000);
 backupTimer.unref?.();
+
+function validateBackupFile(fp: string) {
+  const check = new DatabaseSync(fp, { readOnly: true });
+  try {
+    const integrity = check.prepare('PRAGMA integrity_check').get() as any;
+    const status = integrity ? Object.values(integrity)[0] : '';
+    if (status !== 'ok') throw new Error('备份文件已损坏，无法恢复');
+    const tables = (check.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as any[]).map((r) => r.name);
+    if (!tables.includes('documents')) throw new Error('不是有效的 Craft Web 备份（缺少 documents 表）');
+    const cols = (check.prepare('PRAGMA table_info(documents)').all() as any[]).map((c) => c.name);
+    for (const c of ['id', 'title', 'blocks', 'created_at', 'updated_at']) {
+      if (!cols.includes(c)) throw new Error('备份结构不兼容，缺少字段 ' + c);
+    }
+  } finally { check.close(); }
+}
+
+/** Restore a back-up in place: keep sessions, replace content tables inside one transaction. */
+function restoreFromBackup(fp: string) {
+  validateBackupFile(fp);
+  const safetyBackup = createBackup();
+  const tables = ['documents', 'document_versions', 'folders', 'spaces', 'meta'];
+  db.exec(`ATTACH DATABASE '${fp.replace(/'/g, "''")}' AS restore_src`);
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const table of tables) {
+        const liveCols = (db.prepare(`PRAGMA main.table_info(${table})`).all() as any[]).map((c) => c.name);
+        const srcCols = (db.prepare(`PRAGMA restore_src.table_info(${table})`).all() as any[]).map((c) => c.name);
+        if (!srcCols.length) {
+          if (table === 'documents') throw new Error('备份缺少 documents 表');
+          continue;
+        }
+        const common = liveCols.filter((c) => srcCols.includes(c));
+        if (!common.length) continue;
+        const list = common.map((c) => '"' + c + '"').join(', ');
+        db.exec(`DELETE FROM main."${table}"`);
+        db.exec(`INSERT INTO main."${table}" (${list}) SELECT ${list} FROM restore_src."${table}"`);
+      }
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  } finally { try { db.exec('DETACH DATABASE restore_src'); } catch { /* ignore */ } }
+  DEFAULT_SPACE_ID = ensureDefaultSpace();
+  db.prepare("UPDATE documents SET space_id = ? WHERE space_id IS NULL OR space_id = ''").run(DEFAULT_SPACE_ID);
+  const documents = (db.prepare('SELECT COUNT(*) AS c FROM documents WHERE deleted_at = 0').get() as any).c;
+  return { safetyBackup, documents };
+}
 
 /** Rewrite in-app document references (pageLink.docId and inline doc links) to duplicated document ids. */
 function rewriteDocRefs(value: any, idMap: Map<string, string>): any {
@@ -782,6 +828,42 @@ async function main() {
     reply.header('Content-Type', 'application/octet-stream');
     reply.header('Content-Disposition', `attachment; filename="${name}"`);
     return reply.send(fs.createReadStream(fp));
+  });
+
+  app.post('/api/backups/restore-upload', { preHandler: requireAuth }, async (request, reply) => {
+    let tmp = '';
+    try {
+      const data = await request.file();
+      if (!data) return reply.code(400).send({ error: '没有文件' });
+      tmp = path.join(BACKUP_DIR, `.restore-${randomUUID()}.db`);
+      await pipeline(data.file, fs.createWriteStream(tmp));
+      try {
+        const result = restoreFromBackup(tmp);
+        request.log.info({ result }, '[backup] restored from uploaded file');
+        return { ...result };
+      } catch (e: any) {
+        request.log.warn(e);
+        return reply.code(400).send({ error: '恢复失败：' + (e?.message || '备份文件无效') });
+      }
+    } catch (e: any) {
+      request.log.error(e);
+      return reply.code(400).send({ error: '恢复失败：' + (e?.message || '上传失败') });
+    } finally {
+      if (tmp) { try { fs.rmSync(tmp); } catch { /* ignore */ } }
+    }
+  });
+  app.post('/api/backups/:name/restore', { preHandler: requireAuth }, async (request, reply) => {
+    const { name } = request.params as { name: string };
+    if (!/^craftweb-\d{8}-\d{6}(-\d+)?\.db$/.test(name)) return reply.code(400).send({ error: '无效的备份文件名' });
+    const fp = path.join(BACKUP_DIR, name);
+    if (!fs.existsSync(fp)) return reply.code(404).send({ error: '备份不存在' });
+    try {
+      const result = restoreFromBackup(fp);
+      return { restored: name, ...result };
+    } catch (e: any) {
+      request.log.warn(e);
+      return reply.code(400).send({ error: '恢复失败：' + (e?.message || '备份文件无效') });
+    }
   });
 
   app.get('/api/documents/:id/versions', { preHandler: requireAuth }, async (request, reply) => {

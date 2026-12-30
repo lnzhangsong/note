@@ -654,6 +654,8 @@ img.cw-pagecard-avatar { background: transparent !important; }
 .trash-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .trash-danger { color: var(--danger) !important; }
 .trash-row a.ghost-btn { text-decoration: none; color: var(--text); }
+.trash-row .backup-restore { color: var(--danger) !important; }
+.backup-note { font-size: 11.5px; line-height: 1.5; color: var(--muted); margin: 0 0 10px; }
 .version-head-actions { display: flex; align-items: center; gap: 6px; }
 .version-reason { font-size: 10.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 6px; margin-left: 4px; vertical-align: middle; }
 html[data-theme='dark'] .trash-row:hover { background: rgba(255, 255, 255, .05); }
