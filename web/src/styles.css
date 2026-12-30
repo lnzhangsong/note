@@ -141,7 +141,17 @@ input, select { font-family: inherit; }
 .doc-page { max-width: 800px; margin: 0 auto; padding: 34px 38px 140px; font-size: 15px; }
 .editor-scroll.has-cover .doc-page { padding-top: 34px; }
 .topbar.doc-topbar { position: absolute; left: 0; right: 0; top: 0; background: transparent; border-bottom: none; z-index: 40; }
-.topbar.doc-topbar .breadcrumb, .topbar.doc-topbar .save-status { display: none; }
+.topbar.doc-topbar .breadcrumb:not(.has-parent), .topbar.doc-topbar .save-status { display: none; }
+.breadcrumb.has-parent { display: inline-flex; align-items: center; gap: 2px; overflow: hidden; }
+.crumb-item { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.crumb-sep { color: var(--muted); font-size: 12px; }
+.crumb-btn { border: none; background: transparent; color: inherit; font: inherit; padding: 3px 5px; border-radius: 6px; cursor: pointer; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumb-btn:hover { background: rgba(0, 0, 0, .06); color: var(--text); }
+.parent-back-btn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border: none; border-radius: 999px; background: rgba(0, 0, 0, .05); color: var(--text); font-size: 12.5px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.parent-back-btn:hover { background: rgba(0, 0, 0, .1); }
+[data-theme='dark'] .crumb-btn:hover { background: rgba(255, 255, 255, .1); }
+[data-theme='dark'] .parent-back-btn { background: rgba(255, 255, 255, .1); }
+[data-theme='dark'] .parent-back-btn:hover { background: rgba(255, 255, 255, .18); }
 .doc-topbar.over-cover .icon-btn, .doc-topbar.over-cover .back-btn { background: rgba(255, 255, 255, .72); backdrop-filter: blur(10px); }
 .doc-topbar.over-cover .icon-btn:hover, .doc-topbar.over-cover .back-btn:hover { background: rgba(255, 255, 255, .92); }
 .doc-topbar.over-cover .round-btn { background: rgba(255, 255, 255, .8); backdrop-filter: blur(12px); box-shadow: 0 2px 10px rgba(0, 0, 0, .12); }
@@ -856,6 +866,7 @@ html[data-theme='dark'] .editor-host .bn-block-content[data-content-type='checkL
 .cw-link-menu button { font-family: inherit; }
 .cw-link-edit-btn { height: 32px; padding: 0 13px; border: none; background: transparent; border-radius: 8px; font-size: 13px; font-weight: 500; color: #1d1d1f; cursor: pointer; white-space: nowrap; }
 .cw-link-edit-btn:hover, .cw-link-icon-btn:hover { background: rgba(0, 0, 0, .07); }
+.cw-link-remove { color: #c0392b; }
 .cw-link-icon-btn { width: 34px; height: 32px; border: none; background: transparent; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: #1d1d1f; cursor: pointer; }
 .cw-link-edit { display: flex; align-items: center; gap: 6px; }
 .cw-link-edit input { width: 280px; height: 32px; border: 1px solid rgba(0, 0, 0, .12); border-radius: 8px; background: #fff; color: #1d1d1f; padding: 0 9px; font-size: 12.5px; outline: none; }
@@ -923,8 +934,6 @@ html[data-theme='dark'] .doc-page.theme-page .bn-block-content[data-background-c
 html[data-theme='dark'] .doc-page.theme-page .editor-host a[href^='craftweb://doc/'], html[data-theme='dark'] .doc-page.theme-page .editor-host a[href^='https://craft.local/doc/'] { background: #2b2b30; color: #e6e6e9; }
 html[data-theme='dark'] .doc-page.theme-page .cw-pagelink-card { background: #2a2a2e; border-color: rgba(255, 255, 255, .1); color: #e8e8ea; }
 html[data-theme='dark'] .doc-page.theme-page .cw-pagelink-title { color: #e8e8ea !important; }
-
-
 
 
 

@@ -20,7 +20,7 @@ type DocMeta = {
   isStarred: boolean; pinned: boolean; parentId?: string; tags: string[]; createdAt: number; updatedAt: number; preview: string; snippet?: string;
   pageStyle?: Record<string, string>; previewBlocks?: any[];
 };
-type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; tags: string[]; pageStyle?: Record<string, string>; blocks: any[]; createdAt: number; updatedAt: number };
+type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; tags: string[]; pageStyle?: Record<string, string>; blocks: any[]; createdAt: number; updatedAt: number };
 type Space = { id: string; name: string; icon: string; createdAt: number };
 type Folder = { id: string; name: string; icon: string; parentId: string; spaceId: string; createdAt: number; updatedAt: number };
 type TemplateInfo = { id: string; name: string; category: string; icon: string; blockCount: number };
@@ -167,6 +167,20 @@ const fmtTime = (ts: number) => {
     : d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
 };
 const safeName = (name: string) => name.split('/').join('_').split(':').join('_').split('*').join('_').split('?').join('_').split('<').join('_').split('>').join('_').split('|').join('_').trim() || '未命名文档';
+const DOC_ROUTE_RE = /^\/doc\/([^/]+)\/?$/;
+const docIdFromPath = (): string | null => {
+  const m = window.location.pathname.match(DOC_ROUTE_RE);
+  if (!m) return null;
+  try { return decodeURIComponent(m[1]); } catch { return null; }
+};
+const docPath = (id: string) => '/doc/' + encodeURIComponent(id);
+const syncDocRoute = (id: string | null, mode: 'push' | 'replace' | 'none' = 'push') => {
+  if (mode === 'none') return;
+  const path = id ? docPath(id) : '/';
+  if (window.location.pathname === path && !window.location.search) return;
+  if (mode === 'replace') window.history.replaceState({}, '', path);
+  else window.history.pushState({}, '', path);
+};
 const coverStyle = (cover: string): CSSProperties => {
   if (cover.startsWith('preset:')) {
     const p = COVER_PRESETS.find((x) => x.id === cover.slice(7));
@@ -182,18 +196,24 @@ const docToMeta = (d: Doc, preview = ''): DocMeta => ({
 function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, mentionDocs }: {
   docId: string; blocks: any[]; saveBlocks: (id: string, blocks: any[]) => Promise<void>; onReady: (editor: any) => void; onStatus: (s: SaveState) => void; onOpenDoc: (id: string) => void; mentionDocs: { id: string; title: string; icon: string }[];
 }) {
+  const linkClickRef = useRef<(ev: MouseEvent, ed: any) => boolean>(() => true);
   const editor = useCreateBlockNote({
     schema: editorSchema as any,
     extensions: editorExtensions as any,
     initialContent: blocks as any,
     dictionary: zh as any,
+    links: {
+      // BlockNote's default handler calls window.open for every link; handle it ourselves so
+      // external links only open the action menu and internal page links navigate in-app.
+      onClick: (ev: MouseEvent, ed: any) => linkClickRef.current(ev, ed),
+    },
     uploadFile: async (file: File) => {
       const fd = new FormData(); fd.append('file', file);
       const res = await api<{ url: string }>('/api/uploads', { form: fd });
       return res.url;
     },
   });
-  const [linkMenu, setLinkMenu] = useState<{ url: string; text: string; x: number; y: number } | null>(null);
+  const [linkMenu, setLinkMenu] = useState<{ url: string; text: string; pos: number; x: number; y: number } | null>(null);
   const [linkEditing, setLinkEditing] = useState(false);
   const [linkDraft, setLinkDraft] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
@@ -259,7 +279,12 @@ function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, m
   const applyLinkEdit = () => {
     if (!linkMenu) return;
     const url = linkDraft.trim(); if (!url) return;
-    try { editor.editLink(url, linkMenu.text || url); } catch { /* ignore */ }
+    try { editor.editLink(url, linkMenu.text || url, linkMenu.pos >= 0 ? linkMenu.pos : undefined); } catch { /* ignore */ }
+    setLinkMenu(null); setLinkEditing(false);
+  };
+  const removeLink = () => {
+    if (!linkMenu) return;
+    try { editor.deleteLink(linkMenu.pos >= 0 ? linkMenu.pos : undefined); } catch { /* ignore */ }
     setLinkMenu(null); setLinkEditing(false);
   };
   const copyLinkUrl = async () => {
@@ -271,24 +296,32 @@ function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, m
     }
     setLinkCopied(true); window.setTimeout(() => setLinkCopied(false), 1200);
   };
-  const handleEditorClick = (e: any) => {
-    const a = (e.target as HTMLElement)?.closest?.('a');
-    if (!a) { setLinkMenu(null); return; }
-    const href = a.getAttribute('href') || ''; if (!href) return;
+  const openLinkFromEvent = (e: MouseEvent, ed: any, href: string, anchor: HTMLAnchorElement) => {
     const prefixes = ['craftweb://doc/', 'https://craft.local/doc/'];
+    const docMatch = href.match(/^\/doc\/([^/?#]+)/);
     const hit = prefixes.find((p) => href.startsWith(p));
-    if (hit) { e.preventDefault(); e.stopPropagation(); onOpenDoc(href.slice(hit.length)); return; }
-    e.preventDefault(); e.stopPropagation();
-    const r = a.getBoundingClientRect();
-    setLinkMenu({ url: href, text: (a.textContent || '').trim(), x: Math.min(window.innerWidth - 170, Math.max(170, r.left + r.width / 2)), y: Math.min(window.innerHeight - 64, r.bottom + 10) });
+    if (hit || docMatch) { onOpenDoc(hit ? href.slice(hit.length) : decodeURIComponent(docMatch![1])); return; }
+    let pos = -1; let text = (anchor.textContent || '').trim();
+    try {
+      const coords = ed?.proseMirrorView?.posAtCoords?.({ left: e.clientX, top: e.clientY });
+      const info = coords ? ed.getLinkMarkAtPos(coords.pos) : undefined;
+      if (info) { pos = coords.pos; text = info.text || text; }
+    } catch { /* fall back to anchor-only edit */ }
+    const r = anchor.getBoundingClientRect();
+    setLinkMenu({ url: href, text, pos, x: Math.min(window.innerWidth - 130, Math.max(130, r.left + r.width / 2)), y: Math.min(window.innerHeight - 64, r.bottom + 10) });
     setLinkEditing(false); setLinkDraft(href); setLinkCopied(false);
   };
   useEffect(() => {
-    const el = hostRef.current; if (!el) return;
-    const onClick = (ev: MouseEvent) => handleEditorClick(ev);
-    el.addEventListener('click', onClick, true);
-    return () => el.removeEventListener('click', onClick, true);
-  }, [editor, onOpenDoc]);
+    linkClickRef.current = (ev: MouseEvent, ed: any) => {
+      const a = (ev.target as HTMLElement)?.closest?.('a[data-inline-content-type="link"]') as HTMLAnchorElement | null;
+      if (!a) return false;
+      const href = a.getAttribute('href') || '';
+      if (!href) return false;
+      ev.preventDefault();
+      openLinkFromEvent(ev, ed, href, a);
+      return true;
+    };
+  }, [onOpenDoc, editor]);
   const getMentionItems = async (query: string): Promise<DefaultReactSuggestionItem[]> => {
     const q = (query || '').trim().toLowerCase();
     return (mentionDocs || []).filter((d) => d.id !== docId && (d.title || '').toLowerCase().includes(q)).slice(0, 20).map((d) => ({
@@ -319,6 +352,7 @@ function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, m
               <button className='cw-link-edit-btn' onClick={() => setLinkEditing(true)}>编辑链接</button>
               <button className='cw-link-icon-btn' title='打开链接' onClick={() => { const u = linkMenu.url; setLinkMenu(null); openLinkTarget(u); }}><ExternalLink size={15} /></button>
               <button className='cw-link-icon-btn' title={linkCopied ? '已复制' : '复制链接'} onClick={() => void copyLinkUrl()}>{linkCopied ? <Check size={15} /> : <Copy size={15} />}</button>
+              <button className='cw-link-edit-btn cw-link-remove' onClick={removeLink}>移除链接</button>
             </>
           )}
         </div>
@@ -441,15 +475,45 @@ export default function App() {
     showToast(e?.message || '操作失败', 'err');
   }, [showToast]);
 
-  const goHome = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); }, []);
+  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); }, []);
 
-  const openDoc = useCallback(async (id: string) => {
+  const goHome = useCallback(() => { clearDoc(); syncDocRoute(null, 'push'); }, [clearDoc]);
+
+  useEffect(() => {
+    if (window.location.pathname !== '/' && !docIdFromPath()) window.history.replaceState({}, '', '/');
+  }, []);
+
+  const openSeq = useRef(0);
+  const openDoc = useCallback(async (id: string, opts?: { route?: 'push' | 'replace' | 'none' }) => {
+    const seq = ++openSeq.current;
     setMenuOpen(false); setLoadingDoc(true);
     try {
       const d = await api<Doc>(`/api/documents/${id}`);
+      if (seq !== openSeq.current) return;
       setDoc(d); setActiveId(id); setStatus('idle');
-    } catch (e) { handleError(e); } finally { setLoadingDoc(false); }
-  }, [handleError]);
+      setSpaceId((cur) => (d.spaceId && d.spaceId !== cur ? d.spaceId : cur));
+      syncDocRoute(id, opts?.route ?? 'push');
+    } catch (e) {
+      if (seq !== openSeq.current) return;
+      if (e instanceof ApiError && e.status === 404) {
+        showToast('文档不存在或已被删除', 'err');
+        clearDoc(); syncDocRoute(null, 'replace');
+      } else handleError(e);
+    } finally { if (seq === openSeq.current) setLoadingDoc(false); }
+  }, [handleError, clearDoc, showToast]);
+
+  const openDocRef = useRef(openDoc);
+  openDocRef.current = openDoc;
+
+  useEffect(() => {
+    const onPop = () => {
+      const id = docIdFromPath();
+      if (id) void openDocRef.current(id, { route: 'none' });
+      else { openSeq.current++; clearDoc(); }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [clearDoc]);
 
   useEffect(() => {
     let alive = true;
@@ -469,6 +533,8 @@ export default function App() {
         if (!alive) return;
         setSpaces(sp); setFolders(fl); setDocs(ds);
         setSpaceId(sp[0]?.id || '');
+        const initialId = docIdFromPath();
+        if (initialId) void openDocRef.current(initialId, { route: 'none' });
       } catch (e) { handleError(e); }
     })();
     return () => { alive = false; };
@@ -480,10 +546,11 @@ export default function App() {
 
   const saveBlocks = useCallback(async (id: string, blocks: any[]) => {
     try {
-      const res = await api<{ updatedAt: number }>(`/api/documents/${id}`, { method: 'PUT', body: { blocks } });
+      const res = await api<{ updatedAt: number; parentsChanged?: number }>(`/api/documents/${id}`, { method: 'PUT', body: { blocks } });
       setDocs((prev) => prev.map((d) => (d.id === id ? { ...d, updatedAt: res.updatedAt } : d)));
+      if (res.parentsChanged) void refreshDocs();
     } catch (e) { handleError(e); throw e; }
-  }, [handleError]);
+  }, [handleError, refreshDocs]);
   const handleReady = useCallback((ed: any) => { editorRef.current = ed; }, []);
   const handleStatus = useCallback((s: SaveState) => setStatus(s), []);
   const openInspector = useCallback((tab: 'insert' | 'format' | 'style' | 'info') => {
@@ -595,6 +662,19 @@ export default function App() {
     return [...set].sort((a, b) => a.localeCompare(b, 'zh'));
   }, [docs]);
   const mentionDocs = useMemo(() => docs.map((d) => ({ id: d.id, title: d.title || '未命名文档', icon: d.icon || '' })), [docs]);
+  const parentChain = useMemo(() => {
+    if (!doc) return [] as DocMeta[];
+    const out: DocMeta[] = [];
+    const seen = new Set<string>([doc.id]);
+    let pid = doc.parentId || docs.find((d) => d.id === doc.id)?.parentId || '';
+    while (pid && !seen.has(pid) && out.length < 8) {
+      const meta = docs.find((d) => d.id === pid);
+      if (!meta) break;
+      out.unshift(meta); seen.add(pid); pid = meta.parentId || '';
+    }
+    return out;
+  }, [doc, docs]);
+  const parentDoc = parentChain.length ? parentChain[parentChain.length - 1] : null;
 
   const openFromList = (m: DocMeta) => {
     if (m.spaceId && m.spaceId !== spaceId) setSpaceId(m.spaceId);
@@ -608,6 +688,7 @@ export default function App() {
       const d = await api<Doc>('/api/documents', { method: 'POST', body: { spaceId, folderId } });
       setDocs((prev) => [docToMeta(d), ...prev]);
       setDoc(d); setActiveId(d.id); setStatus('idle');
+      syncDocRoute(d.id, 'push');
       if (viewFilter.kind === 'starred' || viewFilter.kind === 'tag') setViewFilter({ kind: 'all' });
     } catch (e) { handleError(e); }
   }, [handleError, spaceId, viewFilter]);
@@ -661,15 +742,15 @@ export default function App() {
   const copyDoc = async () => {
     if (!doc) return;
     try {
-      const ed = editorRef.current; const blocks = ed ? ed.document : doc.blocks;
-      const d = await api<Doc>('/api/documents', { method: 'POST', body: { title: (doc.title || '未命名文档') + ' 副本', blocks, spaceId: doc.spaceId, folderId: doc.folderId, icon: doc.icon, cover: doc.cover, tags: doc.tags, pageStyle: doc.pageStyle || {} } });
-      await refreshDocs(); setDoc(d); setActiveId(d.id); setStatus('idle'); setInspectorOpen(false); showToast('已复制为新文档');
+      const d = await api<Doc>(`/api/documents/${doc.id}/duplicate`, { method: 'POST' });
+      await refreshDocs(); setDoc(d); setActiveId(d.id); setStatus('idle'); setInspectorOpen(false); syncDocRoute(d.id, 'push'); showToast('已复制为新文档');
     } catch (e) { handleError(e); }
   };
 
   const deleteDoc = async () => {
     if (!doc) return;
-    if (!window.confirm(`删除「${doc.title || '未命名文档'}」？此操作不可撤销。`)) return;
+    const childCount = docs.filter((d) => d.parentId === doc.id).length;
+    if (!window.confirm(`删除「${doc.title || '未命名文档'}」？${childCount ? `其下 ${childCount} 篇子文档将一并删除。` : ''}此操作不可撤销。`)) return;
     try {
       await api(`/api/documents/${doc.id}`, { method: 'DELETE' });
       setDocs((prev) => prev.filter((d) => d.id !== doc.id));
@@ -778,7 +859,7 @@ export default function App() {
     setUsingTemplateId(t.id);
     try {
       const d = await api<Doc>('/api/templates/use', { method: 'POST', body: { id: t.id, spaceId, folderId: viewFilter.kind === 'folder' ? viewFilter.id : '' } });
-      setDoc(d); setActiveId(d.id); setStatus('idle'); setTemplateOpen(false);
+      setDoc(d); setActiveId(d.id); setStatus('idle'); setTemplateOpen(false); syncDocRoute(d.id, 'push');
       if (viewFilter.kind === 'starred' || viewFilter.kind === 'tag') setViewFilter({ kind: 'all' });
       await refreshDocs(); showToast('已从模板创建文档');
     } catch (e) { handleError(e); } finally { setUsingTemplateId(null); }
@@ -842,7 +923,7 @@ export default function App() {
       created++; lastDoc = d;
     }
     await refreshDocs();
-    if (lastDoc) { setDoc(lastDoc); setActiveId(lastDoc.id); setStatus('idle'); }
+    if (lastDoc) { setDoc(lastDoc); setActiveId(lastDoc.id); setStatus('idle'); syncDocRoute(lastDoc.id, 'push'); }
     showToast(`已导入 ${created} 篇文档`);
   };
 
@@ -869,7 +950,7 @@ export default function App() {
         const blocks = ed.tryParseMarkdownToBlocks(text);
         newDoc = await api<Doc>('/api/documents', { method: 'POST', body: { title: base, blocks, spaceId, folderId: viewFilter.kind === 'folder' ? viewFilter.id : '' } });
       }
-      setDoc(newDoc); setActiveId(newDoc.id); setStatus('idle');
+      setDoc(newDoc); setActiveId(newDoc.id); setStatus('idle'); syncDocRoute(newDoc.id, 'push');
       await refreshDocs();
       showToast('导入成功');
     } catch (err) { handleError(err); } finally { setImporting(false); }
@@ -877,7 +958,7 @@ export default function App() {
 
   const logout = async () => {
     try { await api('/api/logout', { method: 'POST' }); } catch { /* ignore */ }
-    setAuth('guest'); setDocs([]); setSpaces([]); setFolders([]); setDoc(null); setActiveId(null); setSearch(''); setSearchResults(null);
+    setAuth('guest'); setDocs([]); setSpaces([]); setFolders([]); setDoc(null); setActiveId(null); setSearch(''); setSearchResults(null); syncDocRoute(null, 'replace');
   };
 
   useEffect(() => {
@@ -988,7 +1069,15 @@ export default function App() {
               <div className='topbar-left'>
                 <button className='round-btn' title='返回文档列表' onClick={goHome}><ArrowLeft size={18} /></button>
                 <button className={'round-btn' + (inspectorOpen && inspectorTab === 'insert' ? ' active' : '')} title='插入' onClick={() => toggleInspector('insert')}><Plus size={18} /></button>
-                <span className='breadcrumb'>{viewTitle}</span>
+                {parentDoc ? <button className='parent-back-btn' title='返回父页' onClick={() => void openDoc(parentDoc.id)}><ArrowLeft size={13} /> 返回父页</button> : null}
+                <span className={'breadcrumb' + (parentChain.length ? ' has-parent' : '')}>
+                  {parentChain.length ? parentChain.map((p, i) => (
+                    <span key={p.id} className='crumb-item'>
+                      {i > 0 ? <span className='crumb-sep'>›</span> : null}
+                      <button className='crumb-btn' onClick={() => void openDoc(p.id)}>{p.icon ? p.icon + ' ' : ''}{p.title || '未命名文档'}</button>
+                    </span>
+                  )) : viewTitle}
+                </span>
               </div>
               <div className={'save-status ' + status}>
                 {status === 'saving' ? <Loader2 size={13} className='spin' /> : status === 'saved' ? <Check size={13} /> : status === 'error' ? <AlertCircle size={13} /> : null}

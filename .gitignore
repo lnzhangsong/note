@@ -7,3 +7,5 @@ data
 *.log
 -X
 screenshots/debug-*.png
+
+*.tsbuildinfo

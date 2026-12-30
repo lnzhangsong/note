@@ -156,7 +156,7 @@ function slimPreviewValue(v: any, depth: number): any {
   return out;
 }
 
-type DocOpts = { spaceId?: string; folderId?: string; cover?: string; tags?: string[]; isStarred?: boolean; pinned?: boolean; pageStyle?: Record<string, string> };
+type DocOpts = { id?: string; spaceId?: string; folderId?: string; parentId?: string; cover?: string; tags?: string[]; isStarred?: boolean; pinned?: boolean; pageStyle?: Record<string, string> };
 type DocRow = { id: string; title: string; icon: string; cover: string; space_id: string; folder_id: string; is_starred: number; pinned: number; parent_id: string; tags: string; search_text: string; page_style: string; blocks: string; created_at: number; updated_at: number };
 type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; tags: string[]; pageStyle: Record<string, string>; blocks: any[]; createdAt: number; updatedAt: number };
 
@@ -239,7 +239,7 @@ function toMeta(row: DocRow) {
 }
 
 function insertDoc(title: string, blocks: any[], icon = '', opts: DocOpts = {}): Doc {
-  const id = randomUUID();
+  const id = opts.id || randomUUID();
   const now = Date.now();
   const finalBlocks = Array.isArray(blocks) && blocks.length ? blocks : defaultBlocks();
   const finalTitle = title || '未命名文档';
@@ -248,9 +248,9 @@ function insertDoc(title: string, blocks: any[], icon = '', opts: DocOpts = {}):
   const tags = normalizeTags(opts.tags || []);
   const search = blocksText(finalBlocks).slice(0, 200000);
   const pageStyle = sanitizePageStyle(opts.pageStyle || {});
-  db.prepare('INSERT INTO documents (id, title, icon, cover, space_id, folder_id, is_starred, tags, search_text, page_style, blocks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(id, finalTitle, icon.slice(0, 24), opts.cover || '', spaceId, folderId, opts.isStarred ? 1 : 0, JSON.stringify(tags), search, JSON.stringify(pageStyle), JSON.stringify(finalBlocks), now, now);
-  return { id, title: finalTitle, icon: icon.slice(0, 24), cover: opts.cover || '', spaceId, folderId, isStarred: Boolean(opts.isStarred), pinned: Boolean(opts.pinned), tags, pageStyle, blocks: finalBlocks, createdAt: now, updatedAt: now };
+  db.prepare('INSERT INTO documents (id, title, icon, cover, space_id, folder_id, parent_id, is_starred, pinned, tags, search_text, page_style, blocks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(id, finalTitle, icon.slice(0, 24), opts.cover || '', spaceId, folderId, opts.parentId || '', opts.isStarred ? 1 : 0, opts.pinned ? 1 : 0, JSON.stringify(tags), search, JSON.stringify(pageStyle), JSON.stringify(finalBlocks), now, now);
+  return { id, title: finalTitle, icon: icon.slice(0, 24), cover: opts.cover || '', spaceId, folderId, parentId: opts.parentId || '', isStarred: Boolean(opts.isStarred), pinned: Boolean(opts.pinned), tags, pageStyle, blocks: finalBlocks, createdAt: now, updatedAt: now };
 }
 
 function cwBlockInlineText(b: any): string {
@@ -277,22 +277,25 @@ async function materializePageCards(blocks: any[], spaceId: string, folderId: st
 }
 
 
-/** Mark pageLink targets as child documents of the document containing the card. */
-function linkChildDocs(blocks: any[], parentId: string): void {
+/** Mark pageLink targets as child documents of the document containing the card. Returns how many parents changed. */
+function linkChildDocs(blocks: any[], parentId: string): number {
+  let changed = 0;
   const update = db.prepare("UPDATE documents SET parent_id = ? WHERE id = ? AND (parent_id IS NULL OR parent_id = '')");
   for (const b of blocks || []) {
     if (b?.type === 'pageLink' && b?.props?.docId) {
       const childId = String(b.props.docId);
       if (childId && childId !== parentId) {
-        update.run(parentId, childId);
+        const res = update.run(parentId, childId);
+        changed += Number(res.changes || 0);
         try {
           const row = db.prepare('SELECT blocks FROM documents WHERE id = ?').get(childId) as { blocks?: string } | undefined;
-          if (row?.blocks) { const childBlocks = JSON.parse(row.blocks); if (Array.isArray(childBlocks)) linkChildDocs(childBlocks, childId); }
+          if (row?.blocks) { const childBlocks = JSON.parse(row.blocks); if (Array.isArray(childBlocks)) changed += linkChildDocs(childBlocks, childId); }
         } catch { /* ignore nested lookup */ }
       }
     }
-    if (Array.isArray(b?.children) && b.children.length) linkChildDocs(b.children, parentId);
+    if (Array.isArray(b?.children) && b.children.length) changed += linkChildDocs(b.children, parentId);
   }
+  return changed;
 }
 
 /** Backfill parent_id for existing imported pageCards (Craft embeds child page content inside the parent block). */
@@ -301,6 +304,53 @@ function backfillParentIds(): void {
   for (const row of rows) {
     try { const blocks = JSON.parse(row.blocks || '[]'); if (Array.isArray(blocks)) linkChildDocs(blocks, row.id); } catch { /* ignore */ }
   }
+}
+
+/** Collect all descendant document ids of a page (breadth-first, cycle-safe). */
+function collectDescendantIds(rootId: string): string[] {
+  const rows = db.prepare('SELECT id, parent_id FROM documents').all() as { id: string; parent_id: string }[];
+  const childrenByParent = new Map<string, string[]>();
+  for (const r of rows) {
+    const p = r.parent_id || '';
+    if (!p) continue;
+    const list = childrenByParent.get(p);
+    if (list) list.push(r.id); else childrenByParent.set(p, [r.id]);
+  }
+  const out: string[] = [];
+  const seen = new Set<string>([rootId]);
+  const queue = [rootId];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const cid of childrenByParent.get(cur) || []) {
+      if (seen.has(cid)) continue;
+      seen.add(cid); out.push(cid); queue.push(cid);
+    }
+  }
+  return out;
+}
+
+/** Rewrite in-app document references (pageLink.docId and inline doc links) to duplicated document ids. */
+function rewriteDocRefs(value: any, idMap: Map<string, string>): any {
+  if (Array.isArray(value)) return value.map((v) => rewriteDocRefs(v, idMap));
+  if (!value || typeof value !== 'object') return value;
+  const copy: any = { ...value };
+  if (copy.props && typeof copy.props === 'object' && typeof copy.props.docId === 'string' && idMap.has(copy.props.docId)) {
+    copy.props = { ...copy.props, docId: idMap.get(copy.props.docId) };
+  }
+  if (typeof copy.href === 'string') {
+    for (const prefix of ['craftweb://doc/', 'https://craft.local/doc/', '/doc/']) {
+      if (!copy.href.startsWith(prefix)) continue;
+      const rest = copy.href.slice(prefix.length);
+      const cut = rest.search(/[?#]/);
+      const oldId = cut >= 0 ? rest.slice(0, cut) : rest;
+      if (idMap.has(oldId)) copy.href = prefix + idMap.get(oldId) + (cut >= 0 ? rest.slice(cut) : '');
+      break;
+    }
+  }
+  for (const key of ['content', 'children']) {
+    if (key in copy && copy[key] && typeof copy[key] === 'object') copy[key] = rewriteDocRefs(copy[key], idMap);
+  }
+  return copy;
 }
 
 function seedIfNeeded() {
@@ -521,6 +571,7 @@ async function main() {
     const spaceId = typeof body.spaceId === 'string' && spaceExists(body.spaceId) ? body.spaceId : DEFAULT_SPACE_ID;
     const folderId = typeof body.folderId === 'string' && folderExists(body.folderId) ? body.folderId : '';
     const doc = insertDoc(title, blocks, icon, { spaceId, folderId, cover, tags: normalizeTags(body.tags), isStarred: body.isStarred === true, pageStyle: sanitizePageStyle(body.pageStyle) });
+    linkChildDocs(blocks, doc.id);
     return reply.code(201).send(doc);
   });
 
@@ -551,14 +602,71 @@ async function main() {
     if (Array.isArray(body.blocks)) { sets.push('blocks = ?'); values.push(JSON.stringify(body.blocks)); sets.push('search_text = ?'); values.push(blocksText(body.blocks).slice(0, 200000)); }
     values.push(id);
     db.prepare(`UPDATE documents SET ${sets.join(', ')} WHERE id = ?`).run(...values);
-    return { ok: true, id, updatedAt: now };
+    let parentsChanged = 0;
+    if (Array.isArray(body.blocks)) parentsChanged = linkChildDocs(body.blocks, id);
+    return { ok: true, id, updatedAt: now, parentsChanged };
   });
 
   app.delete('/api/documents/:id', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const result = db.prepare('DELETE FROM documents WHERE id = ?').run(id);
-    if (!result.changes) return reply.code(404).send({ error: 'not found' });
-    return { ok: true };
+    const exists = db.prepare('SELECT 1 FROM documents WHERE id = ?').get(id);
+    if (!exists) return reply.code(404).send({ error: 'not found' });
+    const ids = [id, ...collectDescendantIds(id)];
+    const del = db.prepare('DELETE FROM documents WHERE id = ?');
+    db.exec('BEGIN');
+    try {
+      for (const did of ids) del.run(did);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    return { ok: true, deleted: ids.length, deletedIds: ids };
+  });
+
+  app.post('/api/documents/:id/duplicate', { preHandler: requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const rows = db.prepare('SELECT * FROM documents').all() as unknown as DocRow[];
+    const root = rows.find((r) => r.id === id);
+    if (!root) return reply.code(404).send({ error: 'not found' });
+    const childrenByParent = new Map<string, DocRow[]>();
+    for (const r of rows) {
+      const p = r.parent_id || '';
+      if (!p) continue;
+      const list = childrenByParent.get(p);
+      if (list) list.push(r); else childrenByParent.set(p, [r]);
+    }
+    const subtree: DocRow[] = [root];
+    const seen = new Set<string>([root.id]);
+    for (let i = 0; i < subtree.length; i++) {
+      for (const child of childrenByParent.get(subtree[i].id) || []) {
+        if (seen.has(child.id)) continue;
+        seen.add(child.id); subtree.push(child);
+      }
+    }
+    const idMap = new Map<string, string>();
+    for (const r of subtree) idMap.set(r.id, randomUUID());
+    let copiedRoot: Doc | null = null;
+    db.exec('BEGIN');
+    try {
+      for (const r of subtree) {
+        const old = rowToDoc(r);
+        const blocks = rewriteDocRefs(old.blocks, idMap);
+        const isRoot = r.id === root.id;
+        const title = isRoot ? (old.title || '未命名文档') + ' 副本' : old.title;
+        const parentId = isRoot ? '' : (idMap.get(r.parent_id) || '');
+        const created = insertDoc(title, blocks, old.icon, {
+          id: idMap.get(r.id), parentId, spaceId: old.spaceId, folderId: old.folderId,
+          cover: old.cover, tags: old.tags, isStarred: old.isStarred, pageStyle: old.pageStyle,
+        });
+        if (isRoot) copiedRoot = created;
+      }
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    return reply.code(201).send(copiedRoot);
   });
 
   app.get('/api/search', { preHandler: requireAuth }, async (request) => {
