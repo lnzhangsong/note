@@ -556,3 +556,41 @@ test('gallery and document pages keep a stable layout while loading', async () =
   await context!.request.delete(base + '/api/documents/' + target.id);
   await context!.request.delete(base + '/api/documents/' + source.id);
 });
+
+test('info panel folder and tag controls match plain property rows', async () => {
+  const spaces = await (await context!.request.get(base + '/api/spaces')).json();
+  const folderRes = await context!.request.post(base + '/api/folders', { data: { name: 'E2E 样式文件夹', spaceId: spaces[0].id } });
+  assert.equal(folderRes.status(), 201);
+  const folder = await folderRes.json();
+  const doc = await createDoc('E2E 属性行样式', [], { folderId: folder.id });
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host', { timeout: 10000 });
+  await page!.click('button[title="信息"]');
+  await page!.waitForSelector('.folder-select', { timeout: 5000 });
+  const styles = await page!.evaluate(() => {
+    const rows = Array.from(document.querySelectorAll('.info-row'));
+    const select = document.querySelector('.folder-select') as HTMLElement | null;
+    const tag = document.querySelector('.tag-input') as HTMLElement | null;
+    const wrap = document.querySelector('.folder-select-wrap') as HTMLElement | null;
+    const createdRow = rows.find((r) => r.textContent?.includes('已创建'));
+    const folderRow = rows.find((r) => r.textContent?.includes('所属文件夹'));
+    const tagRow = rows.find((r) => r.textContent?.trim().startsWith('标签'));
+    const cs = (el: HTMLElement | null | undefined) => el ? getComputedStyle(el) : null;
+    return {
+      selectBg: cs(select)?.backgroundColor, tagBg: cs(tag)?.backgroundColor,
+      selectAppearance: cs(select)?.appearance, selectAlign: cs(select)?.textAlign,
+      selectColor: cs(select)?.color, createdColor: cs(createdRow?.querySelector('span:last-child') as HTMLElement)?.color,
+      folderHeight: folderRow?.getBoundingClientRect().height || 0, createdHeight: createdRow?.getBoundingClientRect().height || 0,
+      tagHeight: tagRow?.getBoundingClientRect().height || 0, wrapRight: wrap?.getBoundingClientRect().right || 0,
+    };
+  });
+  assert.equal(styles.selectBg, 'rgba(0, 0, 0, 0)');
+  assert.equal(styles.tagBg, 'rgba(0, 0, 0, 0)');
+  assert.equal(styles.selectAppearance, 'none');
+  assert.equal(styles.selectAlign, 'right');
+  assert.equal(styles.selectColor, styles.createdColor);
+  assert.ok(Math.abs(styles.folderHeight - styles.createdHeight) <= 1, `folder row height should match other rows: ${styles.folderHeight} vs ${styles.createdHeight}`);
+  assert.ok(Math.abs(styles.tagHeight - styles.createdHeight) <= 1, `tag row height should match other rows: ${styles.tagHeight} vs ${styles.createdHeight}`);
+  await context!.request.delete(base + '/api/documents/' + doc.id);
+  await context!.request.delete(base + '/api/folders/' + folder.id);
+});

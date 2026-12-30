@@ -1417,7 +1417,7 @@ export default function App() {
                         <div className='info-row'><span>已创建</span><span>{new Date(doc.createdAt).toLocaleString('zh-CN')}</span></div>
                         <div className='info-row'><span>已更新</span><span>{new Date(doc.updatedAt).toLocaleString('zh-CN')}</span></div>
                         <div className='info-row'><span>字数</span><span>{wordCount} 字</span></div>
-                        <div className='info-row'><span>所属文件夹</span><select className='folder-select' value={doc.folderId || ''} onChange={(e) => void patchDoc(doc.id, { folderId: e.target.value })}><option value=''>未分类</option>{folders.filter((f) => f.spaceId === doc.spaceId).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></div>
+                        <div className='info-row'><span>所属文件夹</span><span className='folder-select-wrap'><select className='folder-select' value={doc.folderId || ''} onChange={(e) => void patchDoc(doc.id, { folderId: e.target.value })}><option value=''>未分类</option>{folders.filter((f) => f.spaceId === doc.spaceId).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select><ChevronDown size={12} /></span></div>
                         <div className='info-row'><span>页面图标</span><button className='text-btn' onClick={() => setIconPickerOpen((v) => !v)}>{doc.icon || '选择图标'}</button></div>
                         {!doc.icon && iconPickerOpen ? (
                           <div className='emoji-pop info-emoji-pop'>
