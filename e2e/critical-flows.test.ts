@@ -284,9 +284,12 @@ test('dark document colors work and the page icon sits inline with the title', a
   const layout = await page!.evaluate(() => {
     const block = document.querySelector('.doc-title-block'); const icon = block?.querySelector('.doc-icon-btn.big'); const input = block?.querySelector('.doc-title-input');
     const ir = icon?.getBoundingClientRect(); const tr = input?.getBoundingClientRect(); const page = document.querySelector('.doc-page'); const sheet = document.querySelector('.doc-sheet'); const paragraph = document.querySelector('.bn-inline-content');
-    return { display: block ? getComputedStyle(block).display : null, iconRight: ir?.right || 0, titleLeft: tr?.left || 0, iconCenterY: ir ? (ir.top + ir.bottom) / 2 : 0, titleCenterY: tr ? (tr.top + tr.bottom) / 2 : 0, color: page ? getComputedStyle(page).color : null, titleColor: input ? getComputedStyle(input).color : null, bodyColor: paragraph ? getComputedStyle(paragraph).color : null, background: sheet ? getComputedStyle(sheet).backgroundColor : null };
+    const br = block?.getBoundingClientRect();
+    return { display: block ? getComputedStyle(block).display : null, blockLeft: br?.left || 0, blockBorder: block ? getComputedStyle(block).borderBottomWidth : null, iconLeft: ir?.left || 0, iconRight: ir?.right || 0, titleLeft: tr?.left || 0, iconCenterY: ir ? (ir.top + ir.bottom) / 2 : 0, titleCenterY: tr ? (tr.top + tr.bottom) / 2 : 0, color: page ? getComputedStyle(page).color : null, titleColor: input ? getComputedStyle(input).color : null, bodyColor: paragraph ? getComputedStyle(paragraph).color : null, background: sheet ? getComputedStyle(sheet).backgroundColor : null };
   });
   assert.equal(layout.display, 'flex');
+  assert.equal(layout.blockBorder, '1px');
+  assert.ok(layout.blockLeft <= layout.iconLeft + 1, 'title divider should span the full block including the icon');
   assert.ok(layout.iconRight <= layout.titleLeft + 12, 'icon and title should be on one row');
   assert.ok(Math.abs(layout.iconCenterY - layout.titleCenterY) <= 8, 'icon and title should be vertically centered');
   assert.equal(layout.color, 'rgb(232, 232, 232)', 'dark document should default to light text');
