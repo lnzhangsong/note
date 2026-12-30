@@ -1,0 +1,22 @@
+services:
+  craft-web:
+    build: .
+    image: craft-web:latest
+    container_name: craft-web
+    restart: unless-stopped
+    environment:
+      APP_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD must be set in .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      HOST: 0.0.0.0
+      PORT: 8788
+      DATA_DIR: /data
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      # Bound to loopback only; put Caddy/Nginx in front for HTTPS.
+      - "127.0.0.1:8788:8788"
+    volumes:
+      - craft-data:/data
+
+volumes:
+  craft-data:
+    name: craft-data

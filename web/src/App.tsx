@@ -1,0 +1,1312 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent, CSSProperties, FormEvent, ReactNode } from 'react';
+import { useCreateBlockNote, SuggestionMenuController } from '@blocknote/react';
+import type { DefaultReactSuggestionItem } from '@blocknote/react';
+import { BlockNoteView } from '@blocknote/mantine';
+import { defaultToggledState } from '@blocknote/core';
+import { zh } from '@blocknote/core/locales';
+import { unzipSync } from 'fflate';
+import {
+  AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Bold, Check, ChevronDown, ChevronRight, Code, Copy, Download, ExternalLink, Feather, FilePlus, FileText, Folder, FolderOpen, FolderPlus, Hash, Image as ImageIcon, Inbox, IndentDecrease, IndentIncrease, Info, Italic,
+  LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Moon, MoreHorizontal, Palette, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Upload, Users, Workflow, X,
+} from 'lucide-react';
+import { api, ApiError } from './api';
+import DocGallery from './DocGallery';
+import { editorSchema, editorExtensions, DocNavContext } from './editor/schema';
+import { observeRichLayout } from './editor/richLayout';
+
+type DocMeta = {
+  id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string;
+  isStarred: boolean; pinned: boolean; parentId?: string; tags: string[]; createdAt: number; updatedAt: number; preview: string; snippet?: string;
+  pageStyle?: Record<string, string>; previewBlocks?: any[];
+};
+type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; tags: string[]; pageStyle?: Record<string, string>; blocks: any[]; createdAt: number; updatedAt: number };
+type Space = { id: string; name: string; icon: string; createdAt: number };
+type Folder = { id: string; name: string; icon: string; parentId: string; spaceId: string; createdAt: number; updatedAt: number };
+type TemplateInfo = { id: string; name: string; category: string; icon: string; blockCount: number };
+type ViewFilter = { kind: 'all' } | { kind: 'starred' } | { kind: 'folder'; id: string } | { kind: 'tag'; tag: string };
+type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+type Toast = { msg: string; kind: 'ok' | 'err' };
+
+const COVER_PRESETS = [
+  { id: 'sunset', name: '日落', css: 'linear-gradient(135deg, #ff9a8b 0%, #ff6a88 45%, #ff99ac 100%)' },
+  { id: 'ocean', name: '海洋', css: 'linear-gradient(135deg, #2193b0, #6dd5ed)' },
+  { id: 'aurora', name: '极光', css: 'linear-gradient(135deg, #0f2027, #2c5364 50%, #4ca1af)' },
+  { id: 'lavender', name: '薰衣草', css: 'linear-gradient(135deg, #a18cd1, #fbc2eb)' },
+  { id: 'forest', name: '森林', css: 'linear-gradient(135deg, #134e5e, #71b280)' },
+  { id: 'sand', name: '暖沙', css: 'linear-gradient(135deg, #f6d365, #fda085)' },
+  { id: 'night', name: '夜空', css: 'linear-gradient(135deg, #1e3c72, #2a5298)' },
+  { id: 'rose', name: '玫瑰', css: 'linear-gradient(135deg, #ee9ca7, #ffdde1)' },
+];
+const EMOJIS = ['📄','📝','📚','📖','🗒️','🗂️','📌','📎','✅','🎯','💡','🔥','⭐','❤️','🌱','🌿','🍀','🌸','🌈','☀️','🌙','🧠','🎨','🎵','🎬','📷','🏠','🏡','✈️','🌍','💼','🎓','🧩','🛠️','🔧','🔖','📅','📊','📈','💬','☕','🍰','🐱','🐶','🎉','🚀','⚡','🧘'];
+const ASSET_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.mp4', '.webm', '.mov', '.mp3', '.wav', '.m4a', '.pdf'];
+const FONTS = [{ label: '系统', value: 'system' }, { label: '衬线', value: 'system-serif' }, { label: '等宽', value: 'system-mono' }, { label: '圆体', value: 'system-rounded' }];
+const STYLE_PRESETS = [
+  { id: 'original', name: 'Original', sheet: '#ffffff', pageBg: '#f3f1ed', text: '#1f2225', font: 'system', separator: 'line' },
+  { id: 'geometric', name: 'Geometric', sheet: '#efedf1', pageBg: '#e7e6ea', text: '#2c2d30', font: 'system-mono', separator: 'doodle' },
+  { id: 'morning', name: 'Morning', sheet: '#f3ede9', pageBg: '#d9e0e3', text: '#5f5b4e', font: 'system-serif', separator: 'doodle' },
+  { id: 'paper', name: 'Paper', sheet: '#faf6ec', pageBg: '#ece5d8', text: '#3b3a36', font: 'system-serif', separator: 'line' },
+  { id: 'mint', name: 'Mint', sheet: '#f2f7f4', pageBg: '#dfeae4', text: '#26362f', font: 'system', separator: 'dashed' },
+];
+const styleHeroBg = (id: string, pageBg: string, sheetBg: string): string => {
+  if (id === 'geometric') return 'repeating-linear-gradient(135deg, #1f1f22 0 12%, #f4f3f5 12% 24%)';
+  if (id === 'morning') return 'linear-gradient(160deg, #d9e0e3, #f5dab9 55%, #f8cac6)';
+  if (id === 'paper') return 'linear-gradient(160deg, #e7dcc8, #faf6ec)';
+  if (id === 'mint') return 'linear-gradient(160deg, #cfe3da, #f2f7f4)';
+  return `linear-gradient(160deg, ${pageBg}, ${sheetBg})`;
+};
+const DOC_COLORS = [{ label: '默认', value: '' }, { label: '白', value: '#ffffff' }, { label: '纸灰', value: '#efedf1' }, { label: '暖白', value: '#faf6ec' }, { label: '暖黄', value: '#f8eed5' }, { label: '浅蓝', value: '#eef3fa' }, { label: '浅绿', value: '#eef6f0' }, { label: '浅粉', value: '#fbf0f3' }];
+const PAGE_BGS = [{ label: '默认', value: '' }, { label: '暖灰', value: '#e7e6ea' }, { label: '浅灰', value: '#f3f4f6' }, { label: '暖黄', value: '#f8eed5' }, { label: '浅蓝', value: '#eef5ff' }, { label: '浅绿', value: '#eefaf1' }, { label: '浅粉', value: '#fff0f5' }, { label: '深灰', value: '#2c2c2e' }];
+const TEXT_COLORS = [{ label: '默认', value: '' }, { label: '深灰', value: '#2c2d30' }, { label: '黑', value: '#111111' }, { label: '灰', value: '#6e6e73' }, { label: '棕', value: '#775225' }, { label: '红', value: '#a23b2a' }, { label: '橙', value: '#b25e09' }, { label: '黄', value: '#8a6d00' }, { label: '绿', value: '#2e6b3f' }, { label: '蓝', value: '#1f5fa8' }, { label: '紫', value: '#5b3a9e' }, { label: '粉', value: '#a83a6e' }];
+const BLOCK_BGS = [{ label: '无', value: 'default', css: 'transparent' }, { label: '灰', value: 'gray', css: '#e9e8eb' }, { label: '棕', value: 'brown', css: '#e9e5e3' }, { label: '红', value: 'red', css: '#fbe4e4' }, { label: '橙', value: 'orange', css: '#f6e9d9' }, { label: '黄', value: 'yellow', css: '#fbf3db' }, { label: '绿', value: 'green', css: '#ddedea' }, { label: '蓝', value: 'blue', css: '#ddebf1' }, { label: '紫', value: 'purple', css: '#eae4f2' }, { label: '粉', value: 'pink', css: '#f4dfeb' }];
+const INLINE_TEXT_COLORS = [{ label: '默认', value: 'default', css: '#1d1d1f' }, { label: '灰', value: 'gray', css: '#9b9a97' }, { label: '棕', value: 'brown', css: '#64473a' }, { label: '紫', value: 'purple', css: '#8b4fc0' }, { label: '蓝', value: 'blue', css: '#3b82f6' }, { label: '粉', value: 'pink', css: '#e0448c' }, { label: '红', value: 'red', css: '#e03e3e' }, { label: '橙', value: 'orange', css: '#e8841a' }, { label: '黄', value: 'yellow', css: '#e2b203' }, { label: '绿', value: 'green', css: '#1fa971' }];
+const SEPARATORS = [{ label: '常规', value: 'line' }, { label: '虚线', value: 'dashed' }, { label: '点线', value: 'dotted' }];
+const INSERT_GROUPS: { title: string; items: { label: string; preview: string; action: string; note?: string }[] }[] = [
+  { title: '建议', items: [
+    { label: '卡片', preview: 'card', action: 'stub', note: '卡片块尚未实现' },
+    { label: '页面', preview: 'page', action: 'pageLink' },
+    { label: '任务列表', preview: 'task', action: 'todo' },
+    { label: '表格', preview: 'table', action: 'table' },
+    { label: '白板', preview: 'whiteboard', action: 'stub', note: '白板尚未实现' },
+    { label: '图片', preview: 'image', action: 'stub', note: '图片：请在文档中粘贴或拖入图片' },
+    { label: '文件', preview: 'file', action: 'stub', note: '文件插入尚未实现' },
+    { label: '分页符', preview: 'pagebreak', action: 'stub', note: '分页符尚未实现' },
+  ] },
+  { title: '富区块', items: [
+    { label: '表格', preview: 'table', action: 'table' },
+    { label: '智能链接', preview: 'smartlink', action: 'bookmark' },
+    { label: '白板', preview: 'whiteboard', action: 'stub', note: '白板尚未实现' },
+    { label: '代码块', preview: 'code', action: 'code' },
+    { label: '公式', preview: 'formula', action: 'math' },
+    { label: 'Mermaid', preview: 'mermaid', action: 'mermaid' },
+  ] },
+  { title: '合集', items: [
+    { label: '表格', preview: 'collection-table', action: 'stub', note: '集合数据库尚未实现' },
+    { label: '图库', preview: 'collection-gallery', action: 'stub', note: '集合数据库尚未实现' },
+    { label: 'Kanban', preview: 'collection-kanban', action: 'stub', note: '集合数据库尚未实现' },
+  ] },
+  { title: '嵌套内容', items: [
+    { label: '页面', preview: 'page', action: 'pageLink' },
+    { label: '卡片', preview: 'card', action: 'stub', note: '卡片块尚未实现' },
+  ] },
+  { title: '分隔符', items: [
+    { label: '超薄', preview: 'sep-xl', action: 'divider' },
+    { label: '薄型', preview: 'sep-l', action: 'divider' },
+    { label: '常规', preview: 'sep-r', action: 'divider' },
+    { label: '小标题', preview: 'sep-h', action: 'divider' },
+    { label: '分页符', preview: 'pagebreak', action: 'stub', note: '分页符尚未实现' },
+  ] },
+  { title: '媒体', items: [
+    { label: '图片', preview: 'image', action: 'stub', note: '图片：请在文档中粘贴或拖入图片' },
+    { label: 'Unsplash', preview: 'unsplash', action: 'stub', note: 'Unsplash 尚未接入' },
+    { label: '文件', preview: 'file', action: 'stub', note: '文件插入尚未实现' },
+  ] },
+  { title: '列表', items: [
+    { label: '无序列表', preview: 'list-bullet', action: 'bullet' },
+    { label: '任务列表', preview: 'list-task', action: 'todo' },
+    { label: '折叠列表', preview: 'list-toggle', action: 'toggle' },
+    { label: '编号', preview: 'list-number', action: 'numbered' },
+  ] },
+  { title: '文本样式', items: [
+    { label: '标题', preview: 'h1', action: 'h1' },
+    { label: '副标题', preview: 'h2', action: 'h2' },
+    { label: '中标题', preview: 'h3', action: 'h3' },
+    { label: '小标题', preview: 'st', action: 'st' },
+    { label: '正文', preview: 'body', action: 'paragraph' },
+    { label: '说明', preview: 'ca', action: 'stub', note: '说明文字样式尚未实现' },
+  ] },
+];
+
+function InsertPreview({ kind }: { kind: string }) {
+  if (kind === 'card') return <span className='pv-card'><i /></span>;
+  if (kind === 'page') return <span className='pv-page'><i className='pv-img' /><i /><i /></span>;
+  if (kind === 'task' || kind === 'list-task') return <ListTodo size={26} color='#2f6fed' />;
+  if (kind === 'list-bullet') return <List size={26} color='#77777c' />;
+  if (kind === 'list-toggle') return <ChevronRight size={26} color='#77777c' />;
+  if (kind === 'list-number') return <ListOrdered size={26} color='#77777c' />;
+  if (kind === 'table') return <span className='pv-grid'><i /><i /><i /><i /><i /><i /></span>;
+  if (kind === 'collection-table') return <span className='pv-grid pv-colored'><i /><i /><i /><i /><i /><i /></span>;
+  if (kind === 'collection-gallery') return <span className='pv-gallery'><i /><i /><i /><i /></span>;
+  if (kind === 'collection-kanban') return <span className='pv-kanban'><i /><i /><i /></span>;
+  if (kind === 'whiteboard') return <span className='pv-square pv-blue'><Pencil size={18} /></span>;
+  if (kind === 'image') return <span className='pv-square pv-blue'><ImageIcon size={18} /></span>;
+  if (kind === 'unsplash') return <span className='pv-square pv-black'><span className='pv-u'>U</span></span>;
+  if (kind === 'file') return <span className='pv-square pv-blue'><Folder size={18} /></span>;
+  if (kind === 'smartlink') return <span className='pv-square pv-blue'><Link size={18} /></span>;
+  if (kind === 'code') return <span className='pv-square pv-green'><Code size={18} /></span>;
+  if (kind === 'formula') return <span className='pv-square pv-light'><Sigma size={19} /></span>;
+  if (kind === 'mermaid') return <span className='pv-square pv-light'><Workflow size={19} /></span>;
+  if (kind === 'pagebreak') return <span className='pv-pagebreak' />;
+  if (kind.startsWith('sep-')) return <span className={'pv-sep pv-' + kind} />;
+  if (['h1', 'h2', 'h3', 'st', 'body', 'ca'].includes(kind)) {
+    const text = kind === 'h1' ? 'H1' : kind === 'h2' ? 'H2' : kind === 'h3' ? 'H3' : kind === 'st' ? 'St' : kind === 'body' ? 'Aa' : 'Ca';
+    return <span className={'pv-text pv-' + kind}>{text}</span>;
+  }
+  return null;
+}
+const fontStack = (font?: string): string | undefined => {
+  if (!font) return undefined;
+  if (font.includes('mono')) return 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
+  if (font.includes('serif')) return '"New York", Georgia, "Songti SC", "SimSun", serif';
+  if (font.includes('rounded')) return '"SF Pro Rounded", ui-rounded, "Hiragino Maru Gothic ProN", "PingFang SC", sans-serif';
+  return undefined;
+};
+const firstColor = (v?: string): string => ((v || '').trim().split(' ')[0] || '');
+function countChars(blocks: any[]): number {
+  let n = 0;
+  const inline = (c: any): void => { if (!c) return; if (typeof c === 'string') { n += c.replace(/\s/g, '').length; return; } if (Array.isArray(c)) { c.forEach(inline); return; } if (c.type === 'text') { n += String(c.text || '').replace(/\s/g, '').length; return; } if (c.content) inline(c.content); };
+  const walk = (arr: any[]) => { for (const b of arr || []) { if (typeof b?.content === 'string') n += b.content.replace(/\s/g, '').length; else inline(b?.content); if (b?.type === 'bookmark') n += String(b.props?.title || '').length + String(b.props?.description || '').length; if (b?.type === 'pageLink') n += String(b.props?.title || '').length; walk(b?.children); } };
+  walk(blocks);
+  return n;
+}
+
+const fmtTime = (ts: number) => {
+  const d = new Date(ts); const now = new Date();
+  return d.toDateString() === now.toDateString()
+    ? d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+};
+const safeName = (name: string) => name.split('/').join('_').split(':').join('_').split('*').join('_').split('?').join('_').split('<').join('_').split('>').join('_').split('|').join('_').trim() || '未命名文档';
+const coverStyle = (cover: string): CSSProperties => {
+  if (cover.startsWith('preset:')) {
+    const p = COVER_PRESETS.find((x) => x.id === cover.slice(7));
+    return p ? { background: p.css } : { background: 'linear-gradient(135deg, #d9d9d9, #f0f0f0)' };
+  }
+  return { backgroundImage: `url(${cover})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+};
+const docToMeta = (d: Doc, preview = ''): DocMeta => ({
+  id: d.id, title: d.title, icon: d.icon, cover: d.cover, spaceId: d.spaceId, folderId: d.folderId,
+  isStarred: d.isStarred, pinned: d.pinned, tags: d.tags, createdAt: d.createdAt, updatedAt: d.updatedAt, preview,
+});
+
+function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, mentionDocs }: {
+  docId: string; blocks: any[]; saveBlocks: (id: string, blocks: any[]) => Promise<void>; onReady: (editor: any) => void; onStatus: (s: SaveState) => void; onOpenDoc: (id: string) => void; mentionDocs: { id: string; title: string; icon: string }[];
+}) {
+  const editor = useCreateBlockNote({
+    schema: editorSchema as any,
+    extensions: editorExtensions as any,
+    initialContent: blocks as any,
+    dictionary: zh as any,
+    uploadFile: async (file: File) => {
+      const fd = new FormData(); fd.append('file', file);
+      const res = await api<{ url: string }>('/api/uploads', { form: fd });
+      return res.url;
+    },
+  });
+  const [linkMenu, setLinkMenu] = useState<{ url: string; text: string; x: number; y: number } | null>(null);
+  const [linkEditing, setLinkEditing] = useState(false);
+  const [linkDraft, setLinkDraft] = useState('');
+  const [linkCopied, setLinkCopied] = useState(false);
+  const hostRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!linkMenu) return;
+    const onDown = (ev: MouseEvent) => { if (!(ev.target as HTMLElement)?.closest?.('.cw-link-menu')) setLinkMenu(null); };
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setLinkMenu(null); };
+    const onScroll = () => setLinkMenu(null);
+    document.addEventListener('mousedown', onDown); document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onScroll, true); };
+  }, [linkMenu]);
+  useEffect(() => { onReady(editor); return () => onReady(null); }, [editor, onReady]);
+  useEffect(() => {
+    // Craft's Reading List opens its first toggle only; other toggles stay collapsed by default.
+    const first = ((editor.document as any[]) || []).find((b) => b?.type === 'toggleListItem' && (b?.children?.length));
+    if (!first) return;
+    const openFirst = () => {
+      try { defaultToggledState.set(first, true); } catch { /* ignore */ }
+      const btn = document.querySelector('.editor-host .bn-toggle-button');
+      if (btn && btn.getAttribute('aria-expanded') === 'false') { try { (btn as HTMLElement).click(); } catch { /* ignore */ } }
+    };
+    openFirst();
+    const timers = [150, 400, 800, 1400].map((ms) => window.setTimeout(openFirst, ms));
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [editor]);
+  useEffect(() => {
+    const rootEl = document.querySelector('.editor-host') as HTMLElement | null;
+    if (!rootEl) return;
+    return observeRichLayout(rootEl);
+  }, [editor]);
+
+  const timer = useRef<number | null>(null);
+  const pending = useRef<any[] | null>(null);
+  const saveRef = useRef(saveBlocks);
+  saveRef.current = saveBlocks;
+  useEffect(() => {
+    return () => {
+      if (timer.current) window.clearTimeout(timer.current);
+      const b = pending.current;
+      if (b) saveRef.current(docId, b).catch(() => {});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docId]);
+  const handleChange = () => {
+    pending.current = editor.document as any;
+    onStatus('saving');
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(async () => {
+      const b = pending.current; pending.current = null; if (!b) return;
+      try { await saveRef.current(docId, b); onStatus('saved'); } catch { onStatus('error'); }
+    }, 700);
+  };
+  const navValue = useMemo(() => ({ openDoc: onOpenDoc }), [onOpenDoc]);
+  const openLinkTarget = (url: string) => {
+    if (!url) return;
+    const prefixes = ['craftweb://doc/', 'https://craft.local/doc/'];
+    const hit = prefixes.find((p) => url.startsWith(p));
+    if (hit) { onOpenDoc(url.slice(hit.length)); return; }
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+  const applyLinkEdit = () => {
+    if (!linkMenu) return;
+    const url = linkDraft.trim(); if (!url) return;
+    try { editor.editLink(url, linkMenu.text || url); } catch { /* ignore */ }
+    setLinkMenu(null); setLinkEditing(false);
+  };
+  const copyLinkUrl = async () => {
+    if (!linkMenu) return;
+    try { await navigator.clipboard.writeText(linkMenu.url); }
+    catch {
+      const ta = document.createElement('textarea'); ta.value = linkMenu.url; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch { /* ignore */ } ta.remove();
+    }
+    setLinkCopied(true); window.setTimeout(() => setLinkCopied(false), 1200);
+  };
+  const handleEditorClick = (e: any) => {
+    const a = (e.target as HTMLElement)?.closest?.('a');
+    if (!a) { setLinkMenu(null); return; }
+    const href = a.getAttribute('href') || ''; if (!href) return;
+    const prefixes = ['craftweb://doc/', 'https://craft.local/doc/'];
+    const hit = prefixes.find((p) => href.startsWith(p));
+    if (hit) { e.preventDefault(); e.stopPropagation(); onOpenDoc(href.slice(hit.length)); return; }
+    e.preventDefault(); e.stopPropagation();
+    const r = a.getBoundingClientRect();
+    setLinkMenu({ url: href, text: (a.textContent || '').trim(), x: Math.min(window.innerWidth - 170, Math.max(170, r.left + r.width / 2)), y: Math.min(window.innerHeight - 64, r.bottom + 10) });
+    setLinkEditing(false); setLinkDraft(href); setLinkCopied(false);
+  };
+  useEffect(() => {
+    const el = hostRef.current; if (!el) return;
+    const onClick = (ev: MouseEvent) => handleEditorClick(ev);
+    el.addEventListener('click', onClick, true);
+    return () => el.removeEventListener('click', onClick, true);
+  }, [editor, onOpenDoc]);
+  const getMentionItems = async (query: string): Promise<DefaultReactSuggestionItem[]> => {
+    const q = (query || '').trim().toLowerCase();
+    return (mentionDocs || []).filter((d) => d.id !== docId && (d.title || '').toLowerCase().includes(q)).slice(0, 20).map((d) => ({
+      title: (d.icon ? d.icon + ' ' : '') + (d.title || '未命名文档'),
+      subtext: '页面引用',
+      group: '页面',
+      onItemClick: () => {
+        editor.insertInlineContent([{ type: 'link', href: 'https://craft.local/doc/' + d.id, content: [{ type: 'text', text: (d.icon ? d.icon + ' ' : '') + (d.title || '未命名文档'), styles: {} }] } as any]);
+      },
+    }));
+  };
+  return (
+    <DocNavContext.Provider value={navValue}>
+      <div className='editor-host' ref={hostRef}>
+        <BlockNoteView editor={editor} theme='light' onChange={handleChange}>
+          <SuggestionMenuController triggerCharacter='@' getItems={getMentionItems} />
+        </BlockNoteView>
+      </div>
+      {linkMenu ? (
+        <div className='cw-link-menu' style={{ left: linkMenu.x, top: linkMenu.y }} onMouseDown={(e) => e.stopPropagation()}>
+          {linkEditing ? (
+            <div className='cw-link-edit'>
+              <input autoFocus value={linkDraft} onChange={(e) => setLinkDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyLinkEdit(); } if (e.key === 'Escape') setLinkMenu(null); }} />
+              <button onClick={applyLinkEdit}>保存</button>
+            </div>
+          ) : (
+            <>
+              <button className='cw-link-edit-btn' onClick={() => setLinkEditing(true)}>编辑链接</button>
+              <button className='cw-link-icon-btn' title='打开链接' onClick={() => { const u = linkMenu.url; setLinkMenu(null); openLinkTarget(u); }}><ExternalLink size={15} /></button>
+              <button className='cw-link-icon-btn' title={linkCopied ? '已复制' : '复制链接'} onClick={() => void copyLinkUrl()}>{linkCopied ? <Check size={15} /> : <Copy size={15} />}</button>
+            </>
+          )}
+        </div>
+      ) : null}
+    </DocNavContext.Provider>
+  );
+}
+
+function LoginScreen({ onSuccess }: { onSuccess: () => void }) {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); if (!password || busy) return;
+    setBusy(true); setErr('');
+    try { await api('/api/login', { method: 'POST', body: { password } }); onSuccess(); }
+    catch (e: any) { setErr(e?.message || '登录失败'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className='login-page'>
+      <form className='login-card' onSubmit={submit}>
+        <div className='login-logo'><Feather size={26} /></div>
+        <h1>Craft Web</h1>
+        <p className='login-sub'>自托管笔记 · 数据在你自己的服务器上</p>
+        <label className='login-label' htmlFor='password'>访问密码</label>
+        <input id='password' className='login-input' type='password' autoFocus value={password} onChange={(e) => setPassword(e.target.value)} placeholder='输入 .env 中设置的 APP_PASSWORD' />
+        {err ? <div className='login-error'><AlertCircle size={14} /> {err}</div> : null}
+        <button className='login-btn' type='submit' disabled={busy || !password}>{busy ? <Loader2 size={16} className='spin' /> : null} 进入</button>
+        <div className='login-foot'>单用户模式 · 登录状态保留 30 天</div>
+      </form>
+    </div>
+  );
+}
+
+function TemplateModal({ templates, loading, usingId, onClose, onUse }: {
+  templates: TemplateInfo[]; loading: boolean; usingId: string | null; onClose: () => void; onUse: (t: TemplateInfo) => void;
+}) {
+  const [cat, setCat] = useState('全部');
+  const cats = useMemo(() => ['全部', ...Array.from(new Set(templates.map((t) => t.category))).sort()], [templates]);
+  const shown = cat === '全部' ? templates : templates.filter((t) => t.category === cat);
+  return (
+    <div className='modal-backdrop' onClick={onClose}>
+      <div className='modal' onClick={(e) => e.stopPropagation()}>
+        <div className='modal-head'>
+          <div><h2>模板中心</h2><p>{templates.length ? `内置 ${templates.length} 个官方 Craft 模板，点击「使用」即刻创建文档` : '加载中…'}</p></div>
+          <button className='icon-btn' onClick={onClose}><X size={18} /></button>
+        </div>
+        {loading ? <div className='modal-loading'><Loader2 className='spin' size={18} /> 正在加载模板…</div> : (
+          <>
+            <div className='cat-row'>{cats.map((c) => <button key={c} className={'cat-pill' + (c === cat ? ' active' : '')} onClick={() => setCat(c)}>{c}</button>)}</div>
+            <div className='tpl-grid'>
+              {shown.map((t) => (
+                <div key={t.id} className='tpl-card'>
+                  <div className='tpl-icon'>{t.icon}</div>
+                  <div className='tpl-info'><div className='tpl-name'>{t.name}</div><div className='tpl-meta'>{t.category} · {t.blockCount} 块</div></div>
+                  <button className='tpl-use' disabled={usingId !== null} onClick={() => onUse(t)}>{usingId === t.id ? <Loader2 size={14} className='spin' /> : '使用'}</button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => { try { return (localStorage.getItem('cw-theme') as 'dark' | 'light') || 'dark'; } catch { return 'dark'; } });
+  useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('cw-theme', theme); } catch { /* ignore */ } }, [theme]);
+  const [auth, setAuth] = useState<'checking' | 'authed' | 'guest'>('checking');
+  const [docs, setDocs] = useState<DocMeta[]>([]);
+  const [spaces, setSpaces] = useState<Space[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({});
+  const [spaceId, setSpaceId] = useState('');
+  const [viewFilter, setViewFilter] = useState<ViewFilter>({ kind: 'all' });
+  const [search, setSearch] = useState('');
+  const [searchResults, setSearchResults] = useState<(DocMeta & { snippet?: string })[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [templates, setTemplates] = useState<TemplateInfo[]>([]);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [usingTemplateId, setUsingTemplateId] = useState<string | null>(null);
+  const [spaceMenuOpen, setSpaceMenuOpen] = useState(false);
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  const [coverMenuOpen, setCoverMenuOpen] = useState(false);
+  const [tagInput, setTagInput] = useState('');
+  const [doc, setDoc] = useState<Doc | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [status, setStatus] = useState<SaveState>('idle');
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState<'insert' | 'format' | 'style' | 'info'>('format');
+  const [blockLayout, setBlockLayout] = useState<'small' | 'mid' | 'large'>('mid');
+  const [infoTab, setInfoTab] = useState<'info' | 'actions'>('info');
+  const [showStylePresets, setShowStylePresets] = useState(false);
+  const [styleColorMenu, setStyleColorMenu] = useState<string | null>(null);
+  const [selCapsule, setSelCapsule] = useState<{ quote: string } | null>(null);
+  const [capsuleMoreOpen, setCapsuleMoreOpen] = useState(false);
+  const [backlinks, setBacklinks] = useState<DocMeta[]>([]);
+  const [loadingDoc, setLoadingDoc] = useState(false);
+  const editorRef = useRef<any>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const coverFileRef = useRef<HTMLInputElement>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string, kind: 'ok' | 'err' = 'ok') => {
+    setToast({ msg, kind });
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 4200);
+  }, []);
+  useEffect(() => () => { if (toastTimer.current) window.clearTimeout(toastTimer.current); }, []);
+
+  const handleError = useCallback((e: any) => {
+    if (e instanceof ApiError && e.status === 401) { setAuth('guest'); setDoc(null); setActiveId(null); return; }
+    showToast(e?.message || '操作失败', 'err');
+  }, [showToast]);
+
+  const goHome = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); }, []);
+
+  const openDoc = useCallback(async (id: string) => {
+    setMenuOpen(false); setLoadingDoc(true);
+    try {
+      const d = await api<Doc>(`/api/documents/${id}`);
+      setDoc(d); setActiveId(id); setStatus('idle');
+    } catch (e) { handleError(e); } finally { setLoadingDoc(false); }
+  }, [handleError]);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try { const me = await api<{ authenticated: boolean }>('/api/me'); if (alive) setAuth(me.authenticated ? 'authed' : 'guest'); }
+      catch { if (alive) setAuth('guest'); }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (auth !== 'authed') return;
+    let alive = true;
+    (async () => {
+      try {
+        const [sp, fl, ds] = await Promise.all([api<Space[]>('/api/spaces'), api<Folder[]>('/api/folders'), api<DocMeta[]>('/api/documents')]);
+        if (!alive) return;
+        setSpaces(sp); setFolders(fl); setDocs(ds);
+        setSpaceId(sp[0]?.id || '');
+      } catch (e) { handleError(e); }
+    })();
+    return () => { alive = false; };
+  }, [auth, handleError]);
+
+  const refreshDocs = useCallback(async () => {
+    try { setDocs(await api<DocMeta[]>('/api/documents')); } catch (e) { handleError(e); }
+  }, [handleError]);
+
+  const saveBlocks = useCallback(async (id: string, blocks: any[]) => {
+    try {
+      const res = await api<{ updatedAt: number }>(`/api/documents/${id}`, { method: 'PUT', body: { blocks } });
+      setDocs((prev) => prev.map((d) => (d.id === id ? { ...d, updatedAt: res.updatedAt } : d)));
+    } catch (e) { handleError(e); throw e; }
+  }, [handleError]);
+  const handleReady = useCallback((ed: any) => { editorRef.current = ed; }, []);
+  const handleStatus = useCallback((s: SaveState) => setStatus(s), []);
+  const openInspector = useCallback((tab: 'insert' | 'format' | 'style' | 'info') => {
+    setInspectorOpen(true); setInspectorTab(tab); setMenuOpen(false); setCoverMenuOpen(false);
+  }, []);
+  const toggleInspector = useCallback((tab: 'insert' | 'format' | 'style' | 'info') => {
+    setInspectorOpen((open) => { if (open && inspectorTab === tab) return false; return true; });
+    setInspectorTab(tab); setMenuOpen(false); setCoverMenuOpen(false);
+  }, [inspectorTab]);
+  const toggleInline = useCallback((style: string) => {
+    const ed = editorRef.current;
+    if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
+    try { ed.toggleStyles({ [style]: true }); } catch { showToast('请先选中文字', 'err'); }
+  }, [showToast]);
+  const indentCurrent = useCallback((nest: boolean) => {
+    const ed = editorRef.current;
+    if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
+    try { if (nest) ed.nestBlock(); else ed.unnestBlock(); } catch { showToast('无法调整缩进', 'err'); }
+  }, [showToast]);
+  const setInlineTextColor = useCallback((value: string) => {
+    const ed = editorRef.current;
+    if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
+    try {
+      const sel = (ed as any).proseMirrorView?.state?.selection;
+      if (sel && sel.from !== sel.to) ed.addStyles({ textColor: value });
+      else updateCurrentBlock((e2, block) => e2.updateBlock(block, { props: { ...block.props, textColor: value } }));
+    } catch { showToast('当前块不支持该设置', 'err'); }
+  }, [showToast]);
+  const openDocFromBlock = useCallback((id: string) => { setSearch(''); void openDoc(id); }, [openDoc]);
+  const insertPartial = useCallback((block: any) => {
+    const ed = editorRef.current;
+    if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
+    try {
+      let ref: any = null;
+      try { ref = ed.getTextCursorPosition().block; } catch { ref = null; }
+      if (!ref) { const bs = ed.document || []; ref = bs[bs.length - 1]; }
+      const inserted = ref ? ed.insertBlocks([block], ref, 'after') : ed.insertBlocks([block]);
+      try { if (inserted && inserted[0]) ed.setTextCursorPosition(inserted[0], 'end'); } catch { /* ignore */ }
+      showToast('已插入块');
+    } catch (e) { handleError(e); }
+  }, [showToast, handleError]);
+  const runInsert = useCallback((action: string, note?: string) => {
+    try {
+      switch (action) {
+        case 'callout': insertPartial({ type: 'callout', props: { icon: '💡', tone: 'yellow' } }); break;
+        case 'math': insertPartial({ type: 'math', content: 'E = mc^2' }); break;
+        case 'mermaid': insertPartial({ type: 'mermaid', content: 'graph TD\n  A[开始] --> B[完成]' }); break;
+        case 'bookmark': insertPartial({ type: 'bookmark', props: { url: '' } }); break;
+        case 'pageLink': setLinkPickerOpen(true); break;
+        case 'code': insertPartial({ type: 'codeBlock' }); break;
+        case 'table': insertPartial({ type: 'table', content: { type: 'tableContent', rows: [{ cells: ['', '', ''] }, { cells: ['', '', ''] }] } }); break;
+        case 'divider': insertPartial({ type: 'divider' }); break;
+        case 'h1': insertPartial({ type: 'heading', props: { level: 1 } }); break;
+        case 'h2': insertPartial({ type: 'heading', props: { level: 2 } }); break;
+        case 'h3': insertPartial({ type: 'heading', props: { level: 3 } }); break;
+        case 'st': insertPartial({ type: 'heading', props: { level: 4 } }); break;
+        case 'paragraph': insertPartial({ type: 'paragraph' }); break;
+        case 'bullet': insertPartial({ type: 'bulletListItem' }); break;
+        case 'numbered': insertPartial({ type: 'numberedListItem' }); break;
+        case 'todo': insertPartial({ type: 'checkListItem' }); break;
+        case 'toggle': insertPartial({ type: 'toggleListItem' }); break;
+        default: showToast(note || '该功能尚未实现'); break;
+      }
+    } catch (e) { handleError(e); }
+  }, [insertPartial, handleError]);
+
+  useEffect(() => {
+    const id = doc?.id;
+    if (!id) { setBacklinks([]); return; }
+    let alive = true;
+    api<DocMeta[]>(`/api/documents/${id}/backlinks`).then((r) => { if (alive) setBacklinks(r); }).catch(() => {});
+    return () => { alive = false; };
+  }, [doc?.id]);
+
+  useEffect(() => {
+    const q = search.trim();
+    if (!q) { setSearchResults(null); setSearching(false); return; }
+    setSearching(true);
+    const t = window.setTimeout(async () => {
+      try { const res = await api<(DocMeta & { snippet?: string })[]>(`/api/search?q=${encodeURIComponent(q)}`); setSearchResults(res); }
+      catch (e) { handleError(e); } finally { setSearching(false); }
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [search, handleError]);
+
+  const currentSpace = spaces.find((s) => s.id === spaceId) || null;
+
+  const filteredDocs = useMemo(() => {
+    // Craft embeds pageCard child pages inside their parent; only top-level documents belong in galleries.
+    if (searchResults) return searchResults.filter((d) => !d.parentId);
+    const topDocs = docs.filter((d) => !d.parentId);
+    const inSpace = topDocs.filter((d) => d.spaceId === spaceId);
+    if (viewFilter.kind === 'all') return inSpace;
+    if (viewFilter.kind === 'starred') return topDocs.filter((d) => d.isStarred);
+    if (viewFilter.kind === 'tag') return topDocs.filter((d) => (d.tags || []).includes(viewFilter.tag));
+    return inSpace.filter((d) => d.folderId === viewFilter.id);
+  }, [docs, spaceId, viewFilter, searchResults]);
+
+  const viewTitle = viewFilter.kind === 'all' ? '所有文档'
+    : viewFilter.kind === 'starred' ? '收藏'
+    : viewFilter.kind === 'tag' ? `#${viewFilter.tag}`
+    : viewFilter.kind === 'folder' ? (viewFilter.id ? (folders.find((f) => f.id === viewFilter.id)?.name || '文件夹') : '未分类')
+    : '所有文档';
+  const starredDocs = docs.filter((d) => !d.parentId && d.spaceId === spaceId && d.isStarred);
+
+  const allTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of docs) for (const t of d.tags || []) set.add(t);
+    return [...set].sort((a, b) => a.localeCompare(b, 'zh'));
+  }, [docs]);
+  const mentionDocs = useMemo(() => docs.map((d) => ({ id: d.id, title: d.title || '未命名文档', icon: d.icon || '' })), [docs]);
+
+  const openFromList = (m: DocMeta) => {
+    if (m.spaceId && m.spaceId !== spaceId) setSpaceId(m.spaceId);
+    if (search.trim()) setSearch('');
+    void openDoc(m.id);
+  };
+
+  const createDoc = useCallback(async () => {
+    try {
+      const folderId = viewFilter.kind === 'folder' ? viewFilter.id : '';
+      const d = await api<Doc>('/api/documents', { method: 'POST', body: { spaceId, folderId } });
+      setDocs((prev) => [docToMeta(d), ...prev]);
+      setDoc(d); setActiveId(d.id); setStatus('idle');
+      if (viewFilter.kind === 'starred' || viewFilter.kind === 'tag') setViewFilter({ kind: 'all' });
+    } catch (e) { handleError(e); }
+  }, [handleError, spaceId, viewFilter]);
+
+  const patchDoc = useCallback(async (id: string, patch: Record<string, any>) => {
+    setDoc((cur) => (cur && cur.id === id ? { ...cur, ...patch } : cur));
+    setDocs((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch } : d)));
+    try { await api(`/api/documents/${id}`, { method: 'PUT', body: patch }); }
+    catch (e) { handleError(e); }
+  }, [handleError]);
+
+  const changeTitle = (value: string) => {
+    if (!doc) return;
+    setDoc((cur) => (cur ? { ...cur, title: value } : cur));
+    setDocs((prev) => prev.map((d) => (d.id === doc.id ? { ...d, title: value } : d)));
+  };
+  const commitTitle = async (value: string) => {
+    if (!doc) return;
+    const title = value.trim() || '未命名文档';
+    setDoc((cur) => (cur && cur.id === doc.id ? { ...cur, title } : cur));
+    setDocs((prev) => prev.map((d) => (d.id === doc.id ? { ...d, title } : d)));
+    try { await api(`/api/documents/${doc.id}`, { method: 'PUT', body: { title } }); } catch (e) { handleError(e); }
+  };
+  const applyPageStyle = (patch: Record<string, string>) => {
+    if (!doc) return;
+    const next: Record<string, string> = { ...(doc.pageStyle || {}), ...patch };
+    for (const k of Object.keys(next)) if (!next[k]) delete next[k];
+    void patchDoc(doc.id, { pageStyle: next });
+  };
+  const updateCurrentBlock = (fn: (ed: any, block: any) => void) => {
+    const ed = editorRef.current;
+    if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
+    let block: any = null;
+    try { block = ed.getTextCursorPosition().block; } catch { block = null; }
+    if (!block) { showToast('请先把光标放进一个块中', 'err'); return; }
+    try { fn(ed, block); } catch (e: any) { showToast('当前块不支持该设置', 'err'); }
+  };
+  const setBlockType = (type: string, props: Record<string, any> = {}) => updateCurrentBlock((ed, block) => ed.updateBlock(block, { type, props: { ...block.props, ...props } }));
+  const setBlockProp = (patch: Record<string, any>) => updateCurrentBlock((ed, block) => ed.updateBlock(block, { props: { ...block.props, ...patch } }));
+  const applyBlockLayout = (kind: 'small' | 'mid' | 'large') => {
+    const ed = editorRef.current;
+    if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
+    let block: any = null;
+    try { block = ed.getTextCursorPosition().block; } catch { block = null; }
+    if (!block) { showToast('请先把光标放进一个块中', 'err'); return; }
+    setBlockLayout(kind);
+    const el = document.querySelector(`.editor-scroll .bn-block-outer[data-id="${block.id}"]`) as HTMLElement | null;
+    if (el) { if (kind === 'mid') delete el.dataset.cwLayout; else el.dataset.cwLayout = kind; }
+    showToast(kind === 'small' ? '已应用小布局' : kind === 'large' ? '已应用大布局' : '已恢复常规布局');
+  };
+  const copyDoc = async () => {
+    if (!doc) return;
+    try {
+      const ed = editorRef.current; const blocks = ed ? ed.document : doc.blocks;
+      const d = await api<Doc>('/api/documents', { method: 'POST', body: { title: (doc.title || '未命名文档') + ' 副本', blocks, spaceId: doc.spaceId, folderId: doc.folderId, icon: doc.icon, cover: doc.cover, tags: doc.tags, pageStyle: doc.pageStyle || {} } });
+      await refreshDocs(); setDoc(d); setActiveId(d.id); setStatus('idle'); setInspectorOpen(false); showToast('已复制为新文档');
+    } catch (e) { handleError(e); }
+  };
+
+  const deleteDoc = async () => {
+    if (!doc) return;
+    if (!window.confirm(`删除「${doc.title || '未命名文档'}」？此操作不可撤销。`)) return;
+    try {
+      await api(`/api/documents/${doc.id}`, { method: 'DELETE' });
+      setDocs((prev) => prev.filter((d) => d.id !== doc.id));
+      goHome();
+      await refreshDocs();
+    } catch (e) { handleError(e); }
+  };
+
+  const addTag = async () => {
+    if (!doc) return;
+    const t = tagInput.trim().replace(/^#/, '');
+    setTagInput('');
+    if (!t) return;
+    if (doc.tags.includes(t)) { showToast('标签已存在'); return; }
+    await patchDoc(doc.id, { tags: [...doc.tags, t] });
+  };
+  const removeTag = async (t: string) => {
+    if (!doc) return;
+    await patchDoc(doc.id, { tags: doc.tags.filter((x) => x !== t) });
+  };
+
+  const chooseIcon = async (icon: string) => { if (!doc) return; setIconPickerOpen(false); await patchDoc(doc.id, { icon }); };
+  const chooseCover = async (cover: string) => { if (!doc) return; setCoverMenuOpen(false); await patchDoc(doc.id, { cover }); };
+  const onCoverFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f || !doc) return;
+    try {
+      const fd = new FormData(); fd.append('file', f);
+      const r = await api<{ url: string }>('/api/uploads', { form: fd });
+      await patchDoc(doc.id, { cover: r.url }); setCoverMenuOpen(false); showToast('封面已更新');
+    } catch (err) { handleError(err); }
+  };
+
+  const createSpace = async () => {
+    const name = window.prompt('新建空间名称');
+    if (!name || !name.trim()) return;
+    try {
+      const sp = await api<Space>('/api/spaces', { method: 'POST', body: { name: name.trim() } });
+      setSpaces((prev) => [...prev, sp]); setSpaceId(sp.id); setViewFilter({ kind: 'all' }); setSearch(''); setSpaceMenuOpen(false); goHome();
+    } catch (e) { handleError(e); }
+  };
+  const switchSpace = (id: string) => {
+    setSpaceId(id); setViewFilter({ kind: 'all' }); setSearch(''); setSpaceMenuOpen(false); goHome();
+  };
+
+  const createFolder = async () => {
+    const name = window.prompt('新建文件夹名称');
+    if (!name || !name.trim()) return;
+    try { const f = await api<Folder>('/api/folders', { method: 'POST', body: { name: name.trim(), spaceId, parentId: '' } }); setFolders((prev) => [...prev, f]); }
+    catch (e) { handleError(e); }
+  };
+  const renameFolder = async (f: Folder) => {
+    const name = window.prompt('重命名文件夹', f.name);
+    if (!name || !name.trim() || name.trim() === f.name) return;
+    try { await api(`/api/folders/${f.id}`, { method: 'PUT', body: { name: name.trim() } }); setFolders((prev) => prev.map((x) => (x.id === f.id ? { ...x, name: name.trim() } : x))); }
+    catch (e) { handleError(e); }
+  };
+  const deleteFolder = async (f: Folder) => {
+    if (!window.confirm(`删除文件夹「${f.name}」？其中的文档会移到上一级，不会被删除。`)) return;
+    try {
+      await api(`/api/folders/${f.id}`, { method: 'DELETE' });
+      setFolders((prev) => prev.filter((x) => x.id !== f.id));
+      if (viewFilter.kind === 'folder' && viewFilter.id === f.id) { setViewFilter({ kind: 'all' }); goHome(); }
+      await refreshDocs();
+    } catch (e) { handleError(e); }
+  };
+
+  const openFolder = (id: string) => { setViewFilter({ kind: 'folder', id }); setSearch(''); goHome(); };
+  const openTag = (tag: string) => { setViewFilter({ kind: 'tag', tag }); setSearch(''); goHome(); };
+
+  const renderFolders = (parentId: string, depth: number): ReactNode[] => {
+    const kids = folders.filter((f) => f.spaceId === spaceId && (f.parentId || '') === parentId).sort((a, b) => a.createdAt - b.createdAt);
+    const out: ReactNode[] = [];
+    for (const f of kids) {
+      const active = viewFilter.kind === 'folder' && viewFilter.id === f.id;
+      const hasKids = folders.some((x) => x.spaceId === spaceId && (x.parentId || '') === f.id);
+      const open = !!openFolders[f.id];
+      out.push(
+        <div key={f.id} className={'sb-folder-row' + (active ? ' active' : '')} style={{ paddingLeft: 2 + depth * 16 }}>
+          <button className='sb-caret' onClick={(e) => { e.stopPropagation(); if (hasKids) setOpenFolders((prev) => ({ ...prev, [f.id]: !prev[f.id] })); }}>
+            <ChevronRight size={14} className={open ? 'open' : ''} />
+          </button>
+          <button className='sb-folder-main' onClick={() => openFolder(f.id)}>
+            {f.icon && f.icon !== '📁' ? <span className='sb-folder-emoji'>{f.icon}</span> : (active ? <FolderOpen size={16} /> : <Folder size={16} />)}
+            <span className='sb-folder-name'>{f.name}</span>
+          </button>
+          <span className='sb-folder-actions'>
+            <button className='mini-btn' title='重命名' onClick={(e) => { e.stopPropagation(); void renameFolder(f); }}><Pencil size={12} /></button>
+            <button className='mini-btn' title='删除' onClick={(e) => { e.stopPropagation(); void deleteFolder(f); }}><Trash2 size={12} /></button>
+          </span>
+        </div>
+      );
+      if (open) out.push(...renderFolders(f.id, depth + 1));
+    }
+    return out;
+  };
+
+  const openTemplates = useCallback(async () => {
+    setTemplateOpen(true);
+    if (!templates.length) {
+      try { setTemplates(await api<TemplateInfo[]>('/api/templates')); } catch (e) { handleError(e); }
+    }
+  }, [templates.length, handleError]);
+
+  const useTemplate = async (t: TemplateInfo) => {
+    setUsingTemplateId(t.id);
+    try {
+      const d = await api<Doc>('/api/templates/use', { method: 'POST', body: { id: t.id, spaceId, folderId: viewFilter.kind === 'folder' ? viewFilter.id : '' } });
+      setDoc(d); setActiveId(d.id); setStatus('idle'); setTemplateOpen(false);
+      if (viewFilter.kind === 'starred' || viewFilter.kind === 'tag') setViewFilter({ kind: 'all' });
+      await refreshDocs(); showToast('已从模板创建文档');
+    } catch (e) { handleError(e); } finally { setUsingTemplateId(null); }
+  };
+
+  const download = (name: string, content: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    setMenuOpen(false);
+  };
+  const exportMarkdown = () => {
+    if (!doc) return;
+    const ed = editorRef.current; let body = '';
+    try { body = ed ? ed.blocksToMarkdownLossy(ed.document) : ''; } catch { body = ''; }
+    const title = doc.title || '未命名文档';
+    download(`${safeName(title)}.md`, `# ${title}\n\n${body}\n`, 'text/markdown;charset=utf-8');
+  };
+  const exportJson = () => {
+    if (!doc) return;
+    const ed = editorRef.current; const blocks = ed ? ed.document : doc.blocks;
+    download(`${safeName(doc.title || '未命名文档')}.json`, JSON.stringify({ title: doc.title, blocks }, null, 2), 'application/json');
+  };
+
+  const onPickFile = () => fileRef.current?.click();
+
+  const importZip = async (f: File) => {
+    let entries: Record<string, Uint8Array>;
+    try { entries = unzipSync(new Uint8Array(await f.arrayBuffer())); } catch { throw new Error('ZIP 解析失败'); }
+    const files = Object.entries(entries).filter(([name, data]) => !name.startsWith('__MACOSX/') && !name.endsWith('.DS_Store') && !name.endsWith('/') && data.length >= 0);
+    const assetMap = new Map<string, string>();
+    for (const [name, data] of files) {
+      const lower = name.toLowerCase();
+      if (!ASSET_EXTS.some((ext) => lower.endsWith(ext))) continue;
+      const file = new File([data as unknown as BlobPart], name.split('/').pop() || 'asset');
+      const fd = new FormData(); fd.append('file', file);
+      const up = await api<{ url: string }>('/api/uploads', { form: fd });
+      assetMap.set(name, up.url);
+      const parts = name.split('/');
+      for (let i = 1; i < parts.length; i++) {
+        const suffix = parts.slice(i).join('/');
+        if (!assetMap.has(suffix)) assetMap.set(suffix, up.url);
+        if (!assetMap.has(encodeURI(suffix))) assetMap.set(encodeURI(suffix), up.url);
+      }
+    }
+    const mdFiles = files.filter(([name]) => { const n = name.toLowerCase(); return n.endsWith('.md') || n.endsWith('.markdown') || n.endsWith('.txt'); });
+    if (!mdFiles.length) throw new Error('ZIP 中没有 Markdown / TextBundle 文件');
+    const ed = editorRef.current;
+    if (!ed) throw new Error('请先打开或新建一篇文档，再导入 ZIP');
+    const keys = [...assetMap.keys()].sort((a, b) => b.length - a.length);
+    let created = 0; let lastDoc: Doc | null = null;
+    for (const [name, data] of mdFiles) {
+      let md = new TextDecoder().decode(data);
+      for (const k of keys) { if (md.includes(k)) md = md.split(k).join(assetMap.get(k)!); }
+      let title = (name.split('/').pop() || '导入的文档').split('.').slice(0, -1).join('.') || '导入的文档';
+      for (const line of md.split('\n')) { const t = line.trim(); if (t.startsWith('# ')) { title = t.slice(2).trim() || title; break; } }
+      const blocks = ed.tryParseMarkdownToBlocks(md);
+      const d = await api<Doc>('/api/documents', { method: 'POST', body: { title, blocks, spaceId, folderId: viewFilter.kind === 'folder' ? viewFilter.id : '' } });
+      created++; lastDoc = d;
+    }
+    await refreshDocs();
+    if (lastDoc) { setDoc(lastDoc); setActiveId(lastDoc.id); setStatus('idle'); }
+    showToast(`已导入 ${created} 篇文档`);
+  };
+
+  const onImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    setImporting(true);
+    try {
+      if (f.name.toLowerCase().endsWith('.zip')) { await importZip(f); return; }
+      const text = await f.text();
+      const base = f.name.split('.').slice(0, -1).join('.') || '导入的文档';
+      let newDoc: Doc;
+      if (f.name.toLowerCase().endsWith('.json')) {
+        let parsed: any;
+        try { parsed = JSON.parse(text); } catch { throw new Error('JSON 解析失败'); }
+        if (Array.isArray(parsed?.blocks) && !Array.isArray(parsed?.subBlocks)) {
+          newDoc = await api<Doc>('/api/documents', { method: 'POST', body: { title: parsed.title || base, blocks: parsed.blocks, spaceId, folderId: viewFilter.kind === 'folder' ? viewFilter.id : '' } });
+        } else if (Array.isArray(parsed?.subBlocks) || Array.isArray(parsed?.blocks)) {
+          newDoc = await api<Doc>('/api/import/craft', { method: 'POST', body: { document: parsed, spaceId, folderId: viewFilter.kind === 'folder' ? viewFilter.id : '' } });
+        } else { throw new Error('无法识别的 JSON 结构'); }
+      } else {
+        const ed = editorRef.current;
+        if (!ed) throw new Error('请先打开或新建一篇文档，再导入 Markdown');
+        const blocks = ed.tryParseMarkdownToBlocks(text);
+        newDoc = await api<Doc>('/api/documents', { method: 'POST', body: { title: base, blocks, spaceId, folderId: viewFilter.kind === 'folder' ? viewFilter.id : '' } });
+      }
+      setDoc(newDoc); setActiveId(newDoc.id); setStatus('idle');
+      await refreshDocs();
+      showToast('导入成功');
+    } catch (err) { handleError(err); } finally { setImporting(false); }
+  };
+
+  const logout = async () => {
+    try { await api('/api/logout', { method: 'POST' }); } catch { /* ignore */ }
+    setAuth('guest'); setDocs([]); setSpaces([]); setFolders([]); setDoc(null); setActiveId(null); setSearch(''); setSearchResults(null);
+  };
+
+  useEffect(() => {
+    const close = () => { setMenuOpen(false); setSpaceMenuOpen(false); setIconPickerOpen(false); setCoverMenuOpen(false); };
+    window.addEventListener('click', close);
+    return () => window.removeEventListener('click', close);
+  }, []);
+  useEffect(() => {
+    const onSel = () => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) { setSelCapsule(null); setCapsuleMoreOpen(false); return; }
+      const text = sel.toString().trim();
+      if (!text) { setSelCapsule(null); return; }
+      const node = sel.anchorNode;
+      const el = node ? (node.nodeType === 1 ? (node as Element) : node.parentElement) : null;
+      if (!el || !el.closest('.editor-host')) { setSelCapsule(null); setCapsuleMoreOpen(false); return; }
+      setSelCapsule({ quote: text.slice(0, 200) });
+    };
+    document.addEventListener('selectionchange', onSel);
+    return () => document.removeEventListener('selectionchange', onSel);
+  }, []);
+
+  if (auth === 'checking') return <div className='boot'><Loader2 className='spin' size={22} /><span>正在连接…</span></div>;
+  if (auth === 'guest') return <LoginScreen onSuccess={() => setAuth('authed')} />;
+
+  const ps = doc?.pageStyle || {};
+  const preset = STYLE_PRESETS.find((p) => p.id === (ps['style-preset'] || ''));
+  const pageFont = fontStack(ps['font-family'] || preset?.font);
+  const customPage = Boolean(preset || ps['doc-color'] || ps['page-bg'] || ps['text-color'] || ps['background-color'] || ps['page-bg-image']);
+  const themePage = theme === 'dark' && !customPage;
+  const sheetBg = ps['doc-color'] || preset?.sheet || firstColor(ps['background-color']) || (themePage ? '#1f1f1f' : '#fff');
+  const pageBg = ps['page-bg'] || preset?.pageBg || (themePage ? '#161616' : '#f3f1ed');
+  const pageBgImg = ps['page-bg-image'] || '';
+  const textColor = ps['text-color'] || preset?.text || (themePage ? '#e8e8e8' : '#1d1d1f');
+  const sepStyle = ps['separator-style'] || preset?.separator || 'line';
+  const pageWidth = ps['page-width'] || 'regular';
+  const spacing = ps['spacing'] || 'dynamic';
+  const wordCount = doc ? countChars(doc.blocks || []) : 0;
+  const showLoadingTemplates = templateOpen && templates.length === 0;
+  const subtitle = search.trim() ? (searching ? '正在搜索…' : `${filteredDocs.length} 条结果`) : `${filteredDocs.length} 篇文档`;
+
+  return (
+    <div className='app'>
+      <aside className='sidebar'>
+        <div className='sb-head'>
+          <div className='space-switch-wrap' onClick={(e) => e.stopPropagation()}>
+            <button className='space-switch' onClick={() => setSpaceMenuOpen((v) => !v)}>
+              <span className='space-avatar'>{currentSpace?.icon || '🏠'}</span>
+              <span className='space-name'>{currentSpace?.name || '我的空间'}</span>
+              <ChevronDown size={14} />
+            </button>
+            {spaceMenuOpen ? (
+              <div className='space-menu'>
+                {spaces.map((sp) => (
+                  <button key={sp.id} className={'space-option' + (sp.id === spaceId ? ' active' : '')} onClick={() => switchSpace(sp.id)}>
+                    <span>{sp.icon}</span>{sp.name}
+                  </button>
+                ))}
+                <button className='space-option new' onClick={() => void createSpace()}><Plus size={14} /> 新建空间</button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <div className='sb-nav'>
+          <button className='sb-row sb-new' onClick={() => void createDoc()}><FilePlus size={16} /><span>新建文档</span></button>
+          <button className={'sb-row' + (viewFilter.kind === 'all' && !searchResults && !doc ? ' active' : '')} onClick={() => { setViewFilter({ kind: 'all' }); setSearch(''); goHome(); }}><FileText size={16} /><span>所有文档</span></button>
+        </div>
+
+        <div className='sidebar-scroll sb-scroll'>
+          <section className='sb-section'>
+            <div className='sb-title'>收藏</div>
+            {starredDocs.length ? (
+              <div className='sb-list'>{starredDocs.map((d) => <button key={d.id} className='sb-doc-row' onClick={() => openFromList(d)}><Star size={13} fill='currentColor' /><span>{d.title || '未命名文档'}</span></button>)}</div>
+            ) : <div className='sb-hint'>收藏项目以便快速访问</div>}
+          </section>
+
+          <section className='sb-section'>
+            <div className='sb-title'>文件夹</div>
+            <div className={'sb-folder-row' + (viewFilter.kind === 'folder' && !viewFilter.id ? ' active' : '')}>
+              <span className='sb-caret' />
+              <button className='sb-folder-main' onClick={() => openFolder('')}><Inbox size={16} /><span className='sb-folder-name'>未分类</span></button>
+            </div>
+            {renderFolders('', 0)}
+            <button className='sb-add-folder' onClick={() => void createFolder()}><Plus size={13} /> 新建文件夹</button>
+          </section>
+
+          <section className='sb-section'>
+            <div className='sb-title'>标签</div>
+            {allTags.length ? (
+              <div className='sb-list'>{allTags.map((t) => <button key={t} className={'sb-tag-row' + (viewFilter.kind === 'tag' && viewFilter.tag === t ? ' active' : '')} onClick={() => openTag(t)}><Hash size={13} />{t}</button>)}</div>
+            ) : <div className='sb-hint'>固定关键标签以便快速访问</div>}
+          </section>
+        </div>
+
+        <div className='sidebar-foot sb-foot'>
+          <button className='ghost-btn sb-theme-btn' title='切换主题' onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? '浅色' : '深色'}</button>
+          <button className='ghost-btn' onClick={onPickFile} disabled={importing}>{importing ? <Loader2 size={15} className='spin' /> : <Upload size={15} />} 导入</button>
+          <button className='ghost-btn' onClick={() => void logout()}><LogOut size={15} /> 退出</button>
+          <input ref={fileRef} type='file' accept='.json,.md,.markdown,.txt,.zip,application/json,text/markdown,text/plain,application/zip' className='hidden-file' onChange={onImportFile} />
+        </div>
+      </aside>
+
+      <main className={'main' + (doc && inspectorOpen ? ' with-inspector' : '')}>
+        {doc ? (
+          <>
+            <header className={'topbar doc-topbar' + (doc.cover ? ' over-cover' : '')}>
+              <div className='topbar-left'>
+                <button className='round-btn' title='返回文档列表' onClick={goHome}><ArrowLeft size={18} /></button>
+                <button className={'round-btn' + (inspectorOpen && inspectorTab === 'insert' ? ' active' : '')} title='插入' onClick={() => toggleInspector('insert')}><Plus size={18} /></button>
+                <span className='breadcrumb'>{viewTitle}</span>
+              </div>
+              <div className={'save-status ' + status}>
+                {status === 'saving' ? <Loader2 size={13} className='spin' /> : status === 'saved' ? <Check size={13} /> : status === 'error' ? <AlertCircle size={13} /> : null}
+                {status === 'saving' ? '保存中…' : status === 'saved' ? '已保存' : status === 'error' ? '保存失败' : ''}
+              </div>
+              <div className='topbar-actions' onClick={(e) => e.stopPropagation()}>
+                <button className='share-pill' title='共享' onClick={() => showToast('共享与协作尚未实现（自托管版）')}><Users size={15} /> 共享</button>
+                <div className='tool-capsule'>
+                  <button className='capsule-text' onClick={() => toggleInspector('format')}>格式</button>
+                  <button className='capsule-icon' title='样式' onClick={() => toggleInspector('style')}><Palette size={16} /></button>
+                  <button className='capsule-icon' title='信息' onClick={() => toggleInspector('info')}><Info size={16} /></button>
+                </div>
+                <input ref={coverFileRef} type='file' accept='image/*' className='hidden-file' onChange={onCoverFile} />
+              </div>
+            </header>
+
+            <div className={'editor-scroll' + (doc.cover ? ' has-cover' : '') + (pageBgImg ? ' has-page-bg' : '') + ' spacing-' + spacing} style={doc.cover ? { ...coverStyle(doc.cover), backgroundAttachment: 'scroll' } : pageBgImg ? { backgroundImage: `url(${pageBgImg})`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: pageBg }}>
+              <div className='doc-sheet' style={{ background: sheetBg, maxWidth: pageWidth === 'wide' ? 1120 : 800 }}>
+              <div className={'doc-page sep-' + sepStyle + (doc.icon ? '' : ' no-icon') + (themePage ? ' theme-page' : ' page-custom')} style={{ ...(pageFont ? { fontFamily: pageFont } : {}), ...({ '--doc-font': pageFont || 'inherit' } as CSSProperties), color: textColor, maxWidth: pageWidth === 'wide' ? 1120 : 800 }}>
+                <div className='doc-title-block' onClick={(e) => e.stopPropagation()}>
+                  {doc.icon ? (
+                    <div className='icon-picker-wrap'>
+                      <button className='doc-icon-btn big' title='页面图标' onClick={() => { setIconPickerOpen((v) => !v); setCoverMenuOpen(false); }}>{doc.icon}</button>
+                      {iconPickerOpen ? (
+                        <div className='emoji-pop'>
+                          <div className='emoji-grid'>{EMOJIS.map((e) => <button key={e} className='emoji-cell' onClick={() => void chooseIcon(e)}>{e}</button>)}</div>
+                          <button className='emoji-clear' onClick={() => void chooseIcon('')}>移除图标</button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <input ref={titleInputRef} className='doc-title-input' value={doc.title} onChange={(e) => changeTitle(e.target.value)} onBlur={(e) => void commitTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder='未命名文档' spellCheck={false} />
+                </div>
+                <div className='editor-body'>
+                  {loadingDoc ? <div className='loading-doc'><Loader2 size={18} className='spin' /> 加载中…</div> : null}
+                  <EditorPane key={doc.id} docId={doc.id} blocks={doc.blocks} saveBlocks={saveBlocks} onReady={handleReady} onStatus={handleStatus} onOpenDoc={openDocFromBlock} mentionDocs={mentionDocs} />
+                  {backlinks.length > 0 ? (
+                    <div className='backlinks'>
+                      <div className='backlinks-title'>反向链接 · {backlinks.length}</div>
+                      {backlinks.map((b) => (
+                        <button key={b.id} className='backlinks-row' onClick={() => openFromList(b)}>
+                          <span className='backlinks-icon'>{b.icon || <FileText size={14} />}</span>
+                          <span className='backlinks-name'>{b.title || '未命名文档'}</span>
+                          <span className='backlinks-arrow'>↗</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+              </div>
+            </div>
+            {inspectorOpen ? (
+              <div className='side-panel inspector-panel' onClick={(e) => e.stopPropagation()}>
+                <div className='inspector-tabs'>
+                  {(['insert', 'format', 'style', 'info'] as const).map((t) => (
+                    <button key={t} className={'inspector-tab' + (inspectorTab === t ? ' active' : '')} onClick={() => setInspectorTab(t)}>
+                      {t === 'insert' ? '插入' : t === 'format' ? '格式' : t === 'style' ? '样式' : '信息'}
+                    </button>
+                  ))}
+                </div>
+                {inspectorTab === 'insert' ? (
+                  <div className='panel-body insert-tab'>
+                    {INSERT_GROUPS.map((g) => (
+                      <div key={g.title} className='insert-group'>
+                        <div className='insert-section-label'>{g.title}</div>
+                        <div className='insert-grid'>
+                          {g.items.map((it, i) => (
+                            <button key={g.title + it.label + i} className='insert-tile' title={it.label} onClick={() => runInsert(it.action, it.note)}>
+                              <span className='insert-preview'><InsertPreview kind={it.preview} /></span>
+                              <span className='insert-tile-label'>{it.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {inspectorTab === 'format' ? (
+                  <div className='panel-body format-tab'>
+                    <div className='fmt-seg'>
+                      <button className='fmt-seg-btn' title='加粗' onClick={() => toggleInline('bold')}><Bold size={15} /></button>
+                      <button className='fmt-seg-btn' title='斜体' onClick={() => toggleInline('italic')}><Italic size={15} /></button>
+                      <button className='fmt-seg-btn' title='删除线' onClick={() => toggleInline('strike')}><Strikethrough size={15} /></button>
+                      <button className='fmt-seg-btn' title='行内代码' onClick={() => toggleInline('code')}><Code size={15} /></button>
+                    </div>
+                    <div className='fmt-seg'>
+                      <button className='fmt-seg-btn' title='任务列表' onClick={() => setBlockType('checkListItem', {})}><ListTodo size={15} /></button>
+                      <button className='fmt-seg-btn' title='折叠列表' onClick={() => setBlockType('toggleListItem', {})}><ChevronRight size={15} /></button>
+                      <button className='fmt-seg-btn' title='无序列表' onClick={() => setBlockType('bulletListItem', {})}><List size={15} /></button>
+                      <button className='fmt-seg-btn' title='编号列表' onClick={() => setBlockType('numberedListItem', {})}><ListOrdered size={15} /></button>
+                    </div>
+                    <div className='fmt-row'>
+                      <div className='fmt-seg'>
+                        <button className='fmt-seg-btn' title='减少缩进' onClick={() => indentCurrent(false)}><IndentDecrease size={15} /></button>
+                        <button className='fmt-seg-btn' title='增加缩进' onClick={() => indentCurrent(true)}><IndentIncrease size={15} /></button>
+                      </div>
+                      <div className='fmt-seg'>
+                        <button className='fmt-seg-btn' title='左对齐' onClick={() => setBlockProp({ textAlignment: 'left' })}><AlignLeft size={15} /></button>
+                        <button className='fmt-seg-btn' title='居中' onClick={() => setBlockProp({ textAlignment: 'center' })}><AlignCenter size={15} /></button>
+                        <button className='fmt-seg-btn' title='右对齐' onClick={() => setBlockProp({ textAlignment: 'right' })}><AlignRight size={15} /></button>
+                        <button className='fmt-seg-btn' title='两端对齐' onClick={() => setBlockProp({ textAlignment: 'justify' })}><AlignJustify size={15} /></button>
+                      </div>
+                    </div>
+                    <div className='panel-label'>布局</div>
+                    <div className='layout-cards'>
+                      <button className={'layout-card' + (blockLayout === 'small' ? ' active' : '')} title='小布局' onClick={() => applyBlockLayout('small')}><span className='layout-mini small'><i className='layout-thumb' /><i /></span></button>
+                      <button className={'layout-card' + (blockLayout === 'mid' ? ' active' : '')} title='常规布局' onClick={() => applyBlockLayout('mid')}><span className='layout-mini mid'><i className='layout-thumb' /><i /></span></button>
+                      <button className={'layout-card' + (blockLayout === 'large' ? ' active' : '')} title='大布局' onClick={() => applyBlockLayout('large')}><span className='layout-mini large'><i className='layout-thumb' /><i /></span></button>
+                    </div>
+                    <div className='panel-label'>装饰</div>
+                    <div className='fmt-seg'>
+                      <button className='fmt-seg-btn fmt-deco' title='焦点装饰：转为引用' onClick={() => setBlockType('quote', {})}><span className='fmt-bar' /> 焦点</button>
+                      <button className='fmt-seg-btn fmt-deco' title='块装饰：灰底' onClick={() => setBlockProp({ backgroundColor: 'gray' })}>块</button>
+                    </div>
+                    <div className='panel-label'>颜色</div>
+                    <div className='fmt-colors'>
+                      {INLINE_TEXT_COLORS.map((b) => <button key={b.value} title={b.label} className='fmt-color' style={{ background: b.css }} onClick={() => setInlineTextColor(b.value)} />)}
+                      <button className='fmt-color fmt-color-custom' title='自定义颜色' onClick={() => showToast('自定义颜色暂不可用')}>+</button>
+                    </div>
+                  </div>
+                ) : null}
+                {inspectorTab === 'style' ? (
+                  <div className='panel-body style-tab'>
+                    <div className='style-hero' style={{ background: styleHeroBg(preset?.id || '', pageBg, sheetBg) }}>
+                      <div className='style-hero-sheet' style={{ background: sheetBg }}>
+                        <span className='style-hero-label'>{preset?.name || 'Custom'}</span>
+                      </div>
+                    </div>
+                    <div className='style-pills'>
+                      <button className='style-pill' onClick={() => setShowStylePresets((v) => !v)}><span className='style-pill-ico'>🎨</span> 所有样式</button>
+                      <button className='style-pill' onClick={() => showToast('定制风格即将支持：可先用下方颜色/字体组合')}><span className='style-pill-ico'>✨</span> 定制风格</button>
+                    </div>
+                    {showStylePresets ? (
+                      <div className='preset-grid'>
+                        {STYLE_PRESETS.map((p) => (
+                          <button key={p.id} className={'preset-card' + ((ps['style-preset'] || '') === p.id ? ' active' : '')} onClick={() => { applyPageStyle({ 'style-preset': p.id, 'doc-color': p.sheet, 'page-bg': p.pageBg, 'text-color': p.text, 'font-family': p.font, 'separator-style': p.separator }); setShowStylePresets(false); }}>
+                            <span className='preset-preview' style={{ background: p.sheet, color: p.text, borderColor: p.pageBg }}><b>Aa</b></span>
+                            <span className='preset-name'>{p.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className='style-section-label'>颜色</div>
+                    <div className='style-row'>
+                      <span>背景</span>
+                      <button className='style-swatch-btn page-bg-swatch' title='页面背景' style={{ background: pageBg }} onClick={() => setStyleColorMenu(styleColorMenu === 'page-bg' ? null : 'page-bg')} />
+                    </div>
+                    {styleColorMenu === 'page-bg' ? (
+                      <div className='style-inline-pop'>
+                        {PAGE_BGS.map((b) => <button key={b.label} title={b.label} className={'color-swatch' + ((ps['page-bg'] || '') === b.value ? ' active' : '')} style={{ background: b.value || '#e7e6ea' }} onClick={() => { applyPageStyle({ 'page-bg': b.value }); setStyleColorMenu(null); }} />)}
+                      </div>
+                    ) : null}
+                    <div className='style-row'>
+                      <span>文档颜色</span>
+                      <button className='style-swatch-btn' title='文档颜色' style={{ background: sheetBg }} onClick={() => setStyleColorMenu(styleColorMenu === 'doc-color' ? null : 'doc-color')} />
+                    </div>
+                    {styleColorMenu === 'doc-color' ? (
+                      <div className='style-inline-pop'>
+                        {DOC_COLORS.map((b) => <button key={b.label} title={b.label} className={'color-swatch' + ((ps['doc-color'] || '') === b.value ? ' active' : '')} style={{ background: b.value || sheetBg }} onClick={() => { applyPageStyle({ 'doc-color': b.value }); setStyleColorMenu(null); }} />)}
+                      </div>
+                    ) : null}
+                    <div className='style-row'>
+                      <span>文本颜色</span>
+                      <button className='style-swatch-btn' title='文本颜色' style={{ background: textColor }} onClick={() => setStyleColorMenu(styleColorMenu === 'text-color' ? null : 'text-color')} />
+                    </div>
+                    {styleColorMenu === 'text-color' ? (
+                      <div className='style-inline-pop'>
+                        {TEXT_COLORS.map((b) => <button key={b.label} title={b.label} className={'color-swatch' + ((ps['text-color'] || '') === b.value ? ' active' : '')} style={{ background: b.value || '#2c2d30' }} onClick={() => { applyPageStyle({ 'text-color': b.value }); setStyleColorMenu(null); }} />)}
+                      </div>
+                    ) : null}
+                    <div className='style-section-label'>封面</div>
+                    <div className='style-row'>
+                      <span>封面图片</span>
+                      <span className='style-row-actions'>
+                        {doc.cover ? <button className='style-swatch-btn' title='移除封面' style={{ backgroundImage: `url(${doc.cover})`, backgroundSize: 'cover', backgroundPosition: 'center' }} onClick={() => void chooseCover('')} /> : null}
+                        <button className='style-plus-btn' title='上传封面' onClick={() => coverFileRef.current?.click()}>+</button>
+                      </span>
+                    </div>
+                    <div className='style-section-label'>分隔符样式</div>
+                    <div className='seg-track'>
+                      {SEPARATORS.map((s) => <button key={s.value} className={'seg-option' + ((((ps['separator-style'] || preset?.separator || 'line') === s.value) || (s.value === 'dotted' && ps['separator-style'] === 'doodle')) ? ' active' : '')} onClick={() => applyPageStyle({ 'separator-style': s.value })}>{s.label}</button>)}
+                    </div>
+                    <div className='style-section-label'>字体</div>
+                    <div className='seg-track'>
+                      {FONTS.map((f) => <button key={f.value} title={f.label} className={'seg-option' + ((ps['font-family'] || preset?.font || 'system') === f.value ? ' active' : '')} onClick={() => applyPageStyle({ 'font-family': f.value })}>{f.value === 'system' ? 'Aa' : f.value === 'system-serif' ? 'Ss' : f.value === 'system-mono' ? 'Mono' : 'Rr'}</button>)}
+                    </div>
+                    <div className='style-section-label'>高级</div>
+                    <div className='style-row'>
+                      <span>宽页</span>
+                      <button type='button' role='switch' aria-checked={pageWidth === 'wide'} className={'switch' + (pageWidth === 'wide' ? ' on' : '')} onClick={() => applyPageStyle({ 'page-width': pageWidth === 'wide' ? 'regular' : 'wide' })}><span /></button>
+                    </div>
+                    <div className='style-row'>
+                      <span>紧凑间距</span>
+                      <button type='button' role='switch' aria-checked={spacing === 'classic'} className={'switch' + (spacing === 'classic' ? ' on' : '')} onClick={() => applyPageStyle({ 'spacing': spacing === 'classic' ? 'dynamic' : 'classic' })}><span /></button>
+                    </div>
+                    <div className='panel-hint'>点击色块选择颜色；预设 / 字体 / 分隔线 / 宽页随文档保存。</div>
+                  </div>
+                ) : null}
+                {inspectorTab === 'info' ? (
+                  <div className='panel-body'>
+                    <div className='info-tabs'>
+                      <button className={'info-tab' + (infoTab === 'info' ? ' active' : '')} onClick={() => setInfoTab('info')}>页面信息</button>
+                      <button className={'info-tab' + (infoTab === 'actions' ? ' active' : '')} onClick={() => setInfoTab('actions')}>操作</button>
+                    </div>
+                    {infoTab === 'info' ? (
+                      <div className='panel-body'>
+                        <div className='panel-label'>属性</div>
+                        <div className='info-row'><span>已创建</span><span>{new Date(doc.createdAt).toLocaleString('zh-CN')}</span></div>
+                        <div className='info-row'><span>已更新</span><span>{new Date(doc.updatedAt).toLocaleString('zh-CN')}</span></div>
+                        <div className='info-row'><span>字数</span><span>{wordCount} 字</span></div>
+                        <div className='info-row'><span>所属文件夹</span><select className='folder-select' value={doc.folderId || ''} onChange={(e) => void patchDoc(doc.id, { folderId: e.target.value })}><option value=''>未分类</option>{folders.filter((f) => f.spaceId === doc.spaceId).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></div>
+                        <div className='info-row'><span>页面图标</span><button className='text-btn' onClick={() => setIconPickerOpen((v) => !v)}>{doc.icon || '选择图标'}</button></div>
+                        {!doc.icon && iconPickerOpen ? (
+                          <div className='emoji-pop info-emoji-pop'>
+                            <div className='emoji-grid'>{EMOJIS.map((e) => <button key={e} className='emoji-cell' onClick={() => void chooseIcon(e)}>{e}</button>)}</div>
+                          </div>
+                        ) : null}
+                        <div className='info-row'><span>标签</span><span className='info-tags'>{doc.tags.map((t) => <span key={t} className='tag-chip'>#{t}<button title='移除标签' onClick={() => void removeTag(t)}><X size={11} /></button></span>)}<input className='tag-input' value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); void addTag(); } }} placeholder='添加标签' /></span></div>
+                        <div className='info-row'><span>收藏</span><button className='text-btn' onClick={() => void patchDoc(doc.id, { isStarred: !doc.isStarred })}>{doc.isStarred ? '取消收藏' : '收藏文档'}</button></div>
+                        <div className='info-row'><span>置顶</span><button className='text-btn' onClick={() => void patchDoc(doc.id, { pinned: !doc.pinned })}>{doc.pinned ? '取消置顶' : '置顶到顶部'}</button></div>
+                        <div className='panel-label'>动作</div>
+                        <button className='panel-action' onClick={() => void copyDoc()}><Copy size={15} /> 复制文档</button>
+                        <button className='panel-action' onClick={exportMarkdown}><Download size={15} /> 导出 Markdown</button>
+                        <button className='panel-action' onClick={exportJson}><Download size={15} /> 导出 JSON</button>
+                        <button className='panel-action danger' onClick={() => void deleteDoc()}><Trash2 size={15} /> 删除文档</button>
+                        <div className='panel-hint'>对比 Craft：作者 / 备份 / 文档审查（语法、结构、语气、清晰度）等未提供。</div>
+                      </div>
+                    ) : (
+                      <div className='panel-body'>
+                        <div className='panel-label'>操作</div>
+                        <button className='panel-action' onClick={() => { setInspectorOpen(false); titleInputRef.current?.focus(); titleInputRef.current?.select(); }}><Pencil size={15} /> 重命名</button>
+                        <button className='panel-action' onClick={() => void copyDoc()}><Copy size={15} /> 复制为新文档</button>
+                        <button className='panel-action' onClick={() => void patchDoc(doc.id, { isStarred: !doc.isStarred })}><Star size={15} /> {doc.isStarred ? '取消收藏' : '收藏文档'}</button>
+                        <button className='panel-action' onClick={() => { showToast('请使用浏览器查找：Ctrl/⌘ + F'); }}><Search size={15} /> 在页面中查找</button>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {selCapsule ? (
+              <>
+                <div className='sel-capsule' onMouseDown={(e) => e.preventDefault()}>
+                  <button title='添加回应' onClick={() => showToast('回应功能尚未实现')}><SmilePlus size={19} /></button>
+                  <button title='添加评论' onClick={() => showToast('评论功能尚未实现')}><MessageSquarePlus size={19} /></button>
+                  <span className='sel-divider' />
+                  <button title='打开助手' onClick={() => showToast('AI 助手尚未接入')}><span className='sel-arrow'><ArrowRight size={14} /></span></button>
+                  <span className='sel-divider' />
+                  <button title='更多' onClick={() => setCapsuleMoreOpen((v) => !v)}><MoreHorizontal size={19} /></button>
+                </div>
+                {capsuleMoreOpen ? (
+                  <div className='sel-more-menu' onMouseDown={(e) => e.preventDefault()}>
+                    <button onClick={() => { toggleInline('bold'); setCapsuleMoreOpen(false); }}><Bold size={14} /> 加粗</button>
+                    <button onClick={() => { toggleInline('italic'); setCapsuleMoreOpen(false); }}><Italic size={14} /> 斜体</button>
+                    <button onClick={() => { toggleInline('strike'); setCapsuleMoreOpen(false); }}><Strikethrough size={14} /> 删除线</button>
+                    <button onClick={() => { toggleInline('code'); setCapsuleMoreOpen(false); }}><Code size={14} /> 代码</button>
+                    <button onClick={() => { navigator.clipboard?.writeText(selCapsule.quote).then(() => showToast('已复制')).catch(() => {}); setCapsuleMoreOpen(false); }}><Copy size={14} /> 复制选中文字</button>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+
+          </>
+        ) : (
+          <div className='gallery-wrap'>
+            <div className='gallery-head'>
+              <div className='gallery-head-left'>
+                <button className='gallery-add' title='新建文档' onClick={() => void createDoc()}><Plus size={20} /></button>
+                <div>
+                  <h1 className='gallery-title'>{search.trim() ? `搜索「${search.trim()}」` : viewTitle}</h1>
+                  <div className='gallery-sub'>{subtitle}</div>
+                </div>
+              </div>
+              <div className='gallery-actions'>
+                <div className='gallery-search'><Search size={14} /><input value={search} onChange={(e) => { const v = e.target.value; setSearch(v); if (v.trim()) { setDoc(null); setActiveId(null); } }} placeholder='搜索全部内容' /></div>
+                <button className='pill-btn' onClick={() => void openTemplates()}><LayoutTemplate size={15} /> 模板</button>
+              </div>
+            </div>
+
+            {filteredDocs.length === 0 ? (
+              <div className='gallery-empty'>
+                <div className='empty-icon'><FileText size={30} /></div>
+                <h2>{search.trim() ? '没有找到匹配的文档' : '开始写点什么'}</h2>
+                <p>{search.trim() ? '换个关键词试试，或者新建一篇文档。' : '新建一篇文档、从模板中心选一个模板，或者导入 Craft 模板 JSON / Markdown / ZIP 导出包。'}</p>
+                <div className='empty-actions'>
+                  <button className='new-btn inline' onClick={() => void createDoc()}><Plus size={17} /> 新建文档</button>
+                  <button className='ghost-btn bordered' onClick={() => void openTemplates()}><LayoutTemplate size={15} /> 模板中心</button>
+                  <button className='ghost-btn bordered' onClick={onPickFile}><Upload size={15} /> 导入文件</button>
+                </div>
+              </div>
+            ) : (
+              <DocGallery docs={filteredDocs} onOpen={openFromList} theme={theme} />
+            )}
+          </div>
+        )}
+      </main>
+
+      {templateOpen ? <TemplateModal templates={templates} loading={showLoadingTemplates} usingId={usingTemplateId} onClose={() => setTemplateOpen(false)} onUse={useTemplate} /> : null}
+      {linkPickerOpen ? (
+        <div className='modal-backdrop' onClick={() => setLinkPickerOpen(false)}>
+          <div className='modal link-modal' onClick={(e) => e.stopPropagation()}>
+            <div className='modal-head'>
+              <div><h2>插入页面链接</h2><p>选择要链接到的文档</p></div>
+              <button className='icon-btn' onClick={() => setLinkPickerOpen(false)}><X size={18} /></button>
+            </div>
+            <div className='link-list'>
+              {docs.filter((d) => d.id !== doc?.id).map((d) => (
+                <button key={d.id} className='link-row' onClick={() => { insertPartial({ type: 'pageLink', props: { docId: d.id, title: d.title || '未命名文档', icon: d.icon || '📄' } }); setLinkPickerOpen(false); }}>
+                  <span>{d.icon || '📄'}</span>{d.title || '未命名文档'}
+                </button>
+              ))}
+              {docs.filter((d) => d.id !== doc?.id).length === 0 ? <div className='section-empty'>还没有其他文档可链接</div> : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {toast ? <div className={'toast ' + toast.kind}>{toast.kind === 'err' ? <AlertCircle size={15} /> : <Check size={15} />}{toast.msg}</div> : null}
+    </div>
+  );
+}

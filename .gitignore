@@ -1,0 +1,9 @@
+node_modules
+dist
+data
+.env
+.docker
+.DS_Store
+*.log
+-X
+screenshots/debug-*.png

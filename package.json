@@ -1,0 +1,13 @@
+{
+  "name": "craft-web",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.31.0",
+  "scripts": {
+    "dev": "PORT=8789 WEB_DEV_PORT=8788 CW_API_TARGET=http://127.0.0.1:8789 pnpm --parallel --filter ./server --filter ./web dev",
+    "dev:server": "pnpm --filter ./server dev",
+    "dev:web": "pnpm --filter ./web dev",
+    "build": "pnpm --filter ./web build && pnpm --filter ./server build",
+    "start": "pnpm --filter ./server start"
+  }
+}

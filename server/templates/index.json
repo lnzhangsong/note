@@ -1,0 +1,475 @@
+{
+    "groups" : [
+        {
+            "title": "Collect Everything",
+            "titleKey": "templates.group.collect_everything",
+            "path": "Collect Everything",
+            "items": [
+                {
+                    "title": "Movie Library",
+                    "titleKey": "templates.movie_library",
+                    "path": "Movie Library.json"
+                },
+                {
+                    "title": "Recipes Collection",
+                    "titleKey": "templates.recipes_collection",
+                    "path": "Recipes Collection.json"
+                },
+                {
+                    "title": "Personal Finance Management",
+                    "titleKey": "templates.personal_finance_management",
+                    "path": "Personal Finance Management.json"
+                },
+                {
+                    "title": "Creative Hub",
+                    "titleKey": "templates.creative_hub",
+                    "path": "Creative Hub.json"
+                },
+                {
+                    "title": "Fitness Tracker",
+                    "titleKey": "templates.fitness_tracker",
+                    "path": "Fitness Tracker.json"
+                },
+                {
+                    "title": "Habit Tracker",
+                    "titleKey": "templates.habit_tracker",
+                    "path": "Habit Tracker.json"
+                },
+                {
+                    "title": "Knowledge Hub",
+                    "titleKey": "templates.knowledge_hub",
+                    "path": "Knowledge Hub.json"
+                },
+                {
+                    "title": "Coffee Shop Collection",
+                    "titleKey": "templates.coffee_shop_collection",
+                    "path": "Coffee Shop Collection.json"
+                }
+            ]
+        },
+        {
+            "title": "Craft for Self-Improvement",
+            "titleKey": "templates.group.self_improvement",
+            "path": "Self-Improvement",
+            "items": [
+                {
+                    "title": "Personal Annual Review",
+                    "titleKey": "templates.item.personal_annual_review",
+                    "path": "Personal Annual Review.json"
+                },
+                {
+                    "title": "Daily Reflection Journal",
+                    "titleKey": "templates.item.daily_reflection_journal",
+                    "path": "Daily Reflection Journal.json"
+                },
+                {
+                    "title": "Mindful Daily Journal",
+                    "titleKey": "templates.item.mindful_daily_journal",
+                    "path": "Mindful Daily Journal.json"
+                },
+                {
+                    "title": "Bullet Journal",
+                    "titleKey": "templates.item.bullet_journal",
+                    "path": "Bullet Journal.json"
+                },
+                {
+                    "title": "Gratitude Journal",
+                    "titleKey": "templates.item.gratitude_journal",
+                    "path": "Gratitude Journal.json"
+                },                
+                {
+                    "title": "Reading Tracker",
+                    "titleKey": "templates.item.reading_tracker",
+                    "path": "Reading Tracker.json"
+                }
+            ]
+        },
+        {
+            "title": "Personal",
+            "titleKey": "templates.group.personal",
+            "path": "Personal",
+            "items": [
+                
+                {
+                    "title": "Household Chore Chart",
+                    "titleKey": "templates.item.household_chore_chart",
+                    "path": "Household Chore Chart.json"
+                },
+                {
+                    "title": "Gratitude Journal",
+                    "titleKey": "templates.item.gratitudejournal",
+                    "path": "Gratitude Journal.json"
+                },
+                {
+                    "title": "Flower Planting Diary",
+                    "titleKey": "templates.item.flowerplanting",
+                    "path": "Flower Planting Diary.json"
+                },
+                {
+                    "title": "Goal Tracking",
+                    "titleKey": "templates.item.goaltracking",
+                    "path": "Goal Tracking.json"
+                },
+                {
+                    "title": "Reading Journal",
+                    "titleKey": "templates.item.reading_journal",
+                    "path": "Reading Journal.json"
+                },
+                {
+                    "title": "House Plant Care Notes",
+                    "titleKey": "templates.item.houseplants",
+                    "path": "House Plants Care Notes.json"
+                },
+                {
+                    "title": "Rentals Inventory",
+                    "titleKey": "templates.item.rentals",
+                    "path": "Rentals Paperwork & Inventory.json"
+                }
+            ]
+        },
+        {
+            "title": "Meetings",
+            "titleKey": "templates.group.meetings",
+            "path": "Meetings",
+            "items": [
+                {
+                    "title": "Meeting Notes",
+                    "titleKey": "templates.item.meeting_note",
+                    "path": "Meeting Notes.json"
+                },
+                {
+                    "title": "Business Internal Memo",
+                    "titleKey": "templates.item.business_internal_memo",
+                    "path": "Business Internal Memo.json"
+                },
+                {
+                    "title": "Weekly Team Update",
+                    "titleKey": "templates.item.meeting_weekly_update",
+                    "path": "Weekly Team Update.json"
+                },
+                {
+                    "title": "Daily Standups",
+                    "titleKey": "templates.item.meeting_standup",
+                    "path": "Daily Standups.json"
+                },
+                {
+                    "title": "All Hands Meeting",
+                    "titleKey": "templates.item.meeting_all_hands",
+                    "path": "All Hands Meeting.json"
+                }
+            ]
+        },
+        {
+            "title": "Students",
+            "titleKey": "templates.group.students",
+            "path": "Students",
+            "items": [
+                {
+                    "title": "Cornell Note Template",
+                    "titleKey": "templates.item.cornell_note_template",
+                    "path": "Cornell Note Template.json"
+                },
+                {
+                    "title": "Class Notes",
+                    "titleKey": "templates.item.class_notes",
+                    "path": "Class Notes.json"
+                },
+                {
+                    "title": "Student Wiki",
+                    "titleKey": "templates.item.student_wiki",
+                    "path": "Student Wiki.json"
+                },
+                {
+                    "title": "Assignment Planner",
+                    "titleKey": "templates.item.assignment_planner",
+                    "path": "Assignment Planner.json"
+                },
+                {
+                    "title": "Reading List",
+                    "titleKey": "templates.item.reading_list",
+                    "path": "Reading List.json"
+                },
+                {
+                    "title": "Group Assignment Workspace",
+                    "titleKey": "templates.item.group_assignment_workspace",
+                    "path": "Group Assignment Workspace.json"
+                },
+                {
+                    "title": "Student Rental Information",
+                    "titleKey": "templates.item.student_rental_information",
+                    "path": "Student Rental Information.json"
+                },
+                {
+                    "title": "Party Planning",
+                    "titleKey": "templates.item.party_planning",
+                    "path": "Party Planning.json"
+                },
+                {
+                    "title": "House Plant Notes",
+                    "titleKey": "templates.item.house_plant_notes",
+                    "path": "House Plant Notes.json"
+                },
+                {
+                    "title": "Meal Planner",
+                    "titleKey": "templates.item.meal_planner",
+                    "path": "Meal Planner.json"
+                },
+                {
+                    "title": "Student Journal",
+                    "titleKey": "templates.item.student_journal",
+                    "path": "Student Journal.json"
+                }
+            ]
+        },
+        {
+            "title": "Friends and Family",
+            "titleKey": "templates.group.friends_and_famil",
+            "path": "Friends And Family",
+            "items": [
+                {
+                    "title": "Subscription Tracker",
+                    "titleKey": "templates.item.subscription_tracker",
+                    "path": "Subscription Tracker.json"
+                },
+                {
+                    "title": "Travel Plans",
+                    "titleKey": "templates.item.travel_plans",
+                    "path": "Travel Plans.json"
+                },
+                {
+                    "title": "Virtual Post Card",
+                    "titleKey": "templates.item.virtual_post_card",
+                    "path": "Virtual Post Card.json"
+                },
+                {
+                    "title": "Halloween party!",
+                    "titleKey": "templates.halloween_party",
+                    "path": "Halloween party.json"
+                },
+                {
+                    "title": "Travel Wish List",
+                    "titleKey": "templates.item.travel_wish_list",
+                    "path": "Travel Wish List.json"
+                },
+                {
+                    "title": "Travel Journal",
+                    "titleKey": "templates.item.travel_journal",
+                    "path": "Travel Journal.json"
+                },
+                {
+                    "title": "Travel Blog",
+                    "titleKey": "templates.item.travel_blog",
+                    "path": "Travel Blog.json"
+                },
+                {
+                    "title": "Gift Tracker",
+                    "titleKey": "templates.item.gift_tracker",
+                    "path": "Gift Tracker.json"
+                },
+                {
+                    "title": "Cook Off Challenge",
+                    "titleKey": "templates.item.cook_off_challenge",
+                    "path": "Cook Off Challenge.json"
+                },
+                {
+                    "title": "Restaurant Wishlist",
+                    "titleKey": "templates.item.restaurant_wishlist",
+                    "path": "Restaurant Wishlist.json"
+                },                
+                {
+                    "title": "Chore Chart",
+                    "titleKey": "templates.item.chore_chart",
+                    "path": "Chore Chart.json"
+                }
+            ]
+        },
+        {
+            "title": "Documentation",
+            "titleKey": "templates.group.documentation",
+            "path": "Documentation",
+            "items": [
+                {
+                    "title": "Architecture Proposal",
+                    "titleKey": "templates.item.architecture_overview",
+                    "path": "Architecture Proposal.json"
+                },
+                {
+                    "title": "Competency Framework",
+                    "titleKey": "templates.item.competency_framework",
+                    "path": "Competency Framework.json"
+                },
+                {
+                    "title": "Design Showcase",
+                    "titleKey": "templates.item.design_showcase",
+                    "path": "Design Showcase.json"
+                },
+                {
+                    "title": "Job Posting",
+                    "titleKey": "templates.item.job_posting",
+                    "path": "Job Posting.json"
+                },
+                {
+                    "title": "Release Notes",
+                    "titleKey": "templates.item.release_notes",
+                    "path": "Release Notes.json"
+                },
+                {
+                    "title": "Technical Post Mortem",
+                    "titleKey": "templates.item.post_mortem",
+                    "path": "Technical Post Mortem.json"
+                }
+            ]
+        },
+        {
+            "title": "People of Craft",
+            "titleKey": "templates.group.people_of_craft",
+            "path": "People of Craft",
+            "items": [
+                {
+                    "title": "Online Course Template",
+                    "titleKey": "templates.item.online_course_template",
+                    "path": "Online Course Template.json"
+                },
+                {
+                    "title": "Project Report Template",
+                    "titleKey": "templates.item.project_report_template",
+                    "path": "Project Report Template.json"
+                },
+                {
+                    "title": "Client Onboarding Template",
+                    "titleKey": "templates.item.clien_onboarding_template",
+                    "path": "Client Onboarding Template.json"
+                },
+                {
+                    "title": "Agency Dashboard",
+                    "titleKey": "templates.item.agency_dashboard",
+                    "path": "Agency Dashboard.json"
+                },
+                {
+                    "title": "Client Dashboard",
+                    "titleKey": "templates.item.clien_dashboard",
+                    "path": "Client Dashboard.json"
+                },                
+                {
+                    "title": "Company Wiki Template",
+                    "titleKey": "templates.item.company_wiki_template",
+                    "path": "Company Wiki Template.json"
+                },
+                {
+                    "title": "Daily Notes Template",
+                    "titleKey": "templates.item.daily_notes_template",
+                    "path": "Daily Notes Template.json"
+                },
+                {
+                    "title": "Film Treatment Template",
+                    "titleKey": "templates.item.film_treatment_template",
+                    "path": "Film Treatment Template.json"
+                },
+                {
+                    "title": "Filming Schedule Template",
+                    "titleKey": "templates.item.filming_schedule_template",
+                    "path": "Filming Schedule Template.json"
+                }
+            ]
+        },
+        {
+            "title": "Teams",
+            "titleKey": "templates.group.teams",
+            "path": "Teams",
+            "items": [
+                {
+                    "title": "Team Meet Plan One-Stop Hub",
+                    "titleKey": "templates.item.team_meet_plan_one_stop_hub",
+                    "path": "Team Meet Plan One-Stop Hub.json"
+                },
+                {
+                    "title": "Company Space",
+                    "titleKey": "templates.item.company_space",
+                    "path": "Company Space - Home.json"
+                },
+                {
+                    "title": "Employee Directory",
+                    "titleKey": "templates.item.employee_directiory",
+                    "path": "Employee Directory.json"
+                },
+                {
+                    "title": "Handbooks and Policies",
+                    "titleKey": "templates.item.handbook_and_policies",
+                    "path": "Handbooks and Policies.json"
+                },
+                {
+                    "title": "Team Events",
+                    "titleKey": "templates.item.team_events",
+                    "path": "Team Events.json"
+                },
+                {
+                    "title": "Team Reading List",
+                    "titleKey": "templates.item.team_reading_list",
+                    "path": "Team Reading List.json"
+                }
+            ]
+        },
+        {
+            "title": "Craft for HR and People Teams",
+            "titleKey": "templates.group.hr_and_people_teams",
+            "path": "HR and People Teams",
+            "items": [
+                {
+                    "title": "Welcome Pack - before your first day",
+                    "titleKey": "templates.item.welcome_pack_before_your_first_day",
+                    "path": "Welcome Pack - before your first day.json"
+                },
+                {
+                    "title": "30/60/90 day plan",
+                    "titleKey": "templates.item.30_60_90_day_plan",
+                    "path": "30-60-90 day plan.json"
+                },
+                {
+                    "title": "Employee Handbook",
+                    "titleKey": "templates.item.employee_handbook",
+                    "path": "Employee Handbook.json"
+                },
+                {
+                    "title": "Personal Strategy Review",
+                    "titleKey": "templates.item.personal_strategy_review",
+                    "path": "Personal Strategy Review.json"
+                },                
+                {
+                    "title": "Onboarding Process",
+                    "titleKey": "templates.item.onboarding_process",
+                    "path": "Onboarding Process.json"
+                },
+                {
+                    "title": "Company Values",
+                    "titleKey": "templates.item.company_values",
+                    "path": "Company Values.json"
+                },
+                {
+                    "title": "Employee Directory",
+                    "titleKey": "templates.item.employee_directiory",
+                    "path": "Employee Directory.json"
+                },
+                {
+                    "title": "Team Events",
+                    "titleKey": "templates.item.team_events",
+                    "path": "Team Events.json"
+                },
+                {
+                    "title": "Events Roadmap",
+                    "titleKey": "templates.item.events_roadmap",
+                    "path": "Events Roadmap.json"
+                },
+                {
+                    "title": "Job Description Template",
+                    "titleKey": "templates.item.job_description_template",
+                    "path": "Job Description Template.json"
+                },
+                {
+                    "title": "Policies",
+                    "titleKey": "templates.item.policies",
+                    "path": "Policies.json"
+                }
+            ]
+        }
+    ]
+}
