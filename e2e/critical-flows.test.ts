@@ -39,9 +39,9 @@ async function waitHealth() {
   throw new Error('server did not become ready');
 }
 
-async function createDoc(title: string, blocks: any[]) {
+async function createDoc(title: string, blocks: any[], extra: Record<string, any> = {}) {
   const spaces = await (await context!.request.get(base + '/api/spaces')).json();
-  const res = await context!.request.post(base + '/api/documents', { data: { title, spaceId: spaces[0].id, blocks } });
+  const res = await context!.request.post(base + '/api/documents', { data: { title, spaceId: spaces[0].id, blocks, ...extra } });
   assert.equal(res.status(), 201);
   return await res.json();
 }
@@ -258,17 +258,22 @@ test('page cards keep one consistent width across 3-card and 5-card rows', async
     card(1), card(2), card(3),
     { id: 'pc-h', type: 'heading', props: { level: 2 }, content: [{ type: 'text', text: '第二组', styles: {} }], children: [] },
     card(4), card(5), card(6), card(7), card(8),
-  ]);
+  ], { pageStyle: { 'page-width': 'wide' } });
+  await page!.setViewportSize({ width: 1700, height: 900 });
   await page!.goto(base + '/doc/' + doc.id);
   await page!.waitForFunction(() => document.querySelectorAll('.cw-pagecard').length === 8, undefined, { timeout: 10000 });
-  const widths = await page!.evaluate(() => Array.from(document.querySelectorAll('.cw-pagecard')).map((el) => Math.round(el.getBoundingClientRect().width * 10) / 10));
-  const maxDiff = Math.max(...widths) - Math.min(...widths);
-  assert.ok(maxDiff <= 1, `all page cards should share the same width, got ${JSON.stringify(widths)}`);
+  const metrics = await page!.evaluate(() => Array.from(document.querySelectorAll('.cw-pagecard')).map((el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10, radius: cs.borderTopLeftRadius, shadow: cs.boxShadow }; }));
+  const widths = metrics.map((m) => m.w); const heights = metrics.map((m) => m.h);
+  assert.ok(Math.max(...widths) - Math.min(...widths) <= 1, `all page cards should share the same width, got ${JSON.stringify(widths)}`);
+  assert.ok(Math.max(...heights) - Math.min(...heights) <= 1, `all page cards should share the same height, got ${JSON.stringify(heights)}`);
+  assert.equal(new Set(metrics.map((m) => m.radius)).size, 1, 'all page cards should share one corner radius');
+  assert.equal(new Set(metrics.map((m) => m.shadow)).size, 1, 'all tones should share one shadow style');
   const rows = await page!.evaluate(() => Array.from(document.querySelectorAll('.cw-pagecard')).map((el) => Math.round(el.getBoundingClientRect().top)));
   assert.equal(rows[0], rows[1]);
   assert.equal(rows[1], rows[2]);
   assert.equal(rows[3], rows[7], 'five cards should sit in one row');
   assert.notEqual(rows[2], rows[3], 'heading starts a new card row');
+  await page!.setViewportSize({ width: 1280, height: 860 });
 });
 
 test('focus decoration can be toggled off again', async () => {
