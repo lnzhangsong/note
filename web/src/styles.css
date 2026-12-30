@@ -882,7 +882,7 @@ html[data-theme='dark'] .doc-page.theme-page .bn-block-content[data-text-color='
 html[data-theme='dark'] .doc-page.theme-page .bn-block-content[data-text-color] .bn-inline-content { color: inherit !important; }
 
 /* Craft-style checklist checkboxes */
-.editor-host .bn-block-content[data-content-type='checkListItem'] > div:has(> input) { width: 27px; height: 22px; flex: 0 0 27px; margin-inline-start: -27px; display: inline-flex; align-items: center; justify-content: flex-start; }
+.editor-host .bn-block-content[data-content-type='checkListItem'] > div:has(> input) { width: 17px; height: 22px; flex: 0 0 17px; display: inline-flex; align-items: flex-start; justify-content: center; padding-top: 3px; }
 .editor-host .bn-block-content[data-content-type='checkListItem'] > div > input { appearance: none; -webkit-appearance: none; width: 15px; height: 15px; margin: 0; padding: 0; border: 1.5px solid #b1b1b7; border-radius: 4px; background: transparent; cursor: pointer; position: relative; box-sizing: border-box; }
 .editor-host .bn-block-content[data-content-type='checkListItem'] > div > input:hover { border-color: #8e8e94; }
 .editor-host .bn-block-content[data-content-type='checkListItem'] > div > input:checked { background: #0a84ff; border-color: #0a84ff; }
