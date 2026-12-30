@@ -291,7 +291,7 @@ test('dark document colors work and the page icon sits inline with the title', a
   assert.equal(layout.blockBorder, '1px');
   assert.ok(layout.blockLeft <= layout.iconLeft + 1, 'title divider should span the full block including the icon');
   assert.ok(layout.iconRight <= layout.titleLeft + 12, 'icon and title should be on one row');
-  assert.ok(Math.abs(layout.iconCenterY - layout.titleCenterY) <= 8, 'icon and title should be vertically centered');
+  assert.ok(Math.abs(layout.iconCenterY - layout.titleCenterY) <= 1.5, 'icon and title should be vertically centered');
   assert.equal(layout.color, 'rgb(232, 232, 232)', 'dark document should default to light text');
   assert.equal(layout.titleColor, layout.bodyColor, 'title should use the same color as document text');
   assert.equal(layout.background, 'rgb(31, 31, 31)', 'dark document color should be applied');
