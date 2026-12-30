@@ -277,19 +277,20 @@ test('page cards keep one consistent width across 3-card and 5-card rows', async
 });
 
 test('dark document colors work and the page icon sits inline with the title', async () => {
-  const doc = await createDoc('E2E 深色文档页', [{ id: 'e2e-d1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '深色页面正文', styles: {} }], children: [] }], { icon: '📖', pageStyle: { 'doc-color': '#1f1f1f' } });
+  const doc = await createDoc('E2E 深色文档页', [{ id: 'e2e-d1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '深色页面正文', styles: {} }], children: [] }], { icon: '📖', pageStyle: { 'doc-color': '#1f1f1f', 'text-color': '#1f2225' } });
   await page!.goto(base + '/doc/' + doc.id);
   await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 深色文档页'), undefined, { timeout: 10000 });
   await page!.waitForSelector('.doc-title-block .doc-icon-btn.big', { timeout: 5000 });
   const layout = await page!.evaluate(() => {
     const block = document.querySelector('.doc-title-block'); const icon = block?.querySelector('.doc-icon-btn.big'); const input = block?.querySelector('.doc-title-input');
-    const ir = icon?.getBoundingClientRect(); const tr = input?.getBoundingClientRect(); const page = document.querySelector('.doc-page'); const sheet = document.querySelector('.doc-sheet');
-    return { display: block ? getComputedStyle(block).display : null, iconRight: ir?.right || 0, titleLeft: tr?.left || 0, iconCenterY: ir ? (ir.top + ir.bottom) / 2 : 0, titleCenterY: tr ? (tr.top + tr.bottom) / 2 : 0, color: page ? getComputedStyle(page).color : null, background: sheet ? getComputedStyle(sheet).backgroundColor : null };
+    const ir = icon?.getBoundingClientRect(); const tr = input?.getBoundingClientRect(); const page = document.querySelector('.doc-page'); const sheet = document.querySelector('.doc-sheet'); const paragraph = document.querySelector('.bn-inline-content');
+    return { display: block ? getComputedStyle(block).display : null, iconRight: ir?.right || 0, titleLeft: tr?.left || 0, iconCenterY: ir ? (ir.top + ir.bottom) / 2 : 0, titleCenterY: tr ? (tr.top + tr.bottom) / 2 : 0, color: page ? getComputedStyle(page).color : null, titleColor: input ? getComputedStyle(input).color : null, bodyColor: paragraph ? getComputedStyle(paragraph).color : null, background: sheet ? getComputedStyle(sheet).backgroundColor : null };
   });
   assert.equal(layout.display, 'flex');
   assert.ok(layout.iconRight <= layout.titleLeft + 12, 'icon and title should be on one row');
   assert.ok(Math.abs(layout.iconCenterY - layout.titleCenterY) <= 8, 'icon and title should be vertically centered');
   assert.equal(layout.color, 'rgb(232, 232, 232)', 'dark document should default to light text');
+  assert.equal(layout.titleColor, layout.bodyColor, 'title should use the same color as document text');
   assert.equal(layout.background, 'rgb(31, 31, 31)', 'dark document color should be applied');
 
   await page!.click('button[title="样式"]');

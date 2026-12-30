@@ -968,7 +968,10 @@ export default function App() {
   const sheetBg = baseSheet || (themePage ? '#1f1f1f' : '#fff');
   const pageBg = ps['page-bg'] || preset?.pageBg || (themePage ? '#161616' : '#f3f1ed');
   const pageBgImg = ps['page-bg-image'] || '';
-  const textColor = ps['text-color'] || preset?.text || (themePage ? '#e8e8e8' : '#1d1d1f');
+  const rawText = ps['text-color'] || preset?.text;
+  const rawTextLum = hexLuminance(rawText);
+  const textLowContrast = rawTextLum !== null && (themePage ? rawTextLum < 128 : rawTextLum > 180);
+  const textColor = rawText && !textLowContrast ? rawText : (themePage ? '#e8e8e8' : '#1d1d1f');
   const sepStyle = ps['separator-style'] || preset?.separator || 'line';
   const pageWidth = ps['page-width'] || 'regular';
   const spacing = ps['spacing'] || 'dynamic';
@@ -1216,7 +1219,10 @@ export default function App() {
                     </div>
                     {styleColorMenu === 'doc-color' ? (
                       <div className='style-inline-pop'>
-                        {DOC_COLORS.map((b) => <button key={b.label} title={b.label} className={'color-swatch' + ((ps['doc-color'] || '') === b.value ? ' active' : '')} style={{ background: b.value || sheetBg }} onClick={() => { applyPageStyle({ 'doc-color': b.value }); setStyleColorMenu(null); }} />)}
+                        {DOC_COLORS.map((b) => {
+                          const lum = hexLuminance(b.value);
+                          return <button key={b.label} title={b.label} className={'color-swatch' + ((ps['doc-color'] || '') === b.value ? ' active' : '')} style={{ background: b.value || sheetBg }} onClick={() => { applyPageStyle({ 'doc-color': b.value, ...(lum !== null ? { 'text-color': lum < 128 ? '#f5f5f7' : '#1d1d1f' } : {}) }); setStyleColorMenu(null); }} />;
+                        })}
                       </div>
                     ) : null}
                     <div className='style-row'>
