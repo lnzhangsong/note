@@ -251,3 +251,22 @@ test('format panel reflects the selection and keeps it after formatting', async 
   assert.equal(afterToggleOff.collapsed, false, 'selection must survive toggling formatting off');
   assert.equal(afterToggleOff.text.includes('格式联动测试文字'), true);
 });
+
+test('focus decoration can be toggled off again', async () => {
+  const doc = await createDoc('E2E 焦点装饰页', [{ id: 'e2e-q1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '焦点切换测试', styles: {} }], children: [] }]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 焦点装饰页'), undefined, { timeout: 10000 });
+  await page!.waitForSelector('.bn-inline-content', { timeout: 10000 });
+  await page!.click('.tool-capsule .capsule-text');
+  await page!.waitForSelector('.format-tab', { timeout: 5000 });
+  await page!.click('.bn-inline-content');
+  const focusBtn = 'button[title^="焦点装饰"]';
+  await page!.click(focusBtn);
+  await page!.waitForFunction(() => document.querySelector('button[title^="焦点装饰"]')?.classList.contains('active'), undefined, { timeout: 3000 });
+  await page!.click(focusBtn);
+  await page!.waitForFunction(() => !document.querySelector('button[title^="焦点装饰"]')?.classList.contains('active'), undefined, { timeout: 3000 });
+  await page!.waitForFunction(() => !document.querySelector('.bn-block-content[data-content-type="quote"]'), undefined, { timeout: 3000 });
+  await page!.waitForTimeout(1200);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.equal(saved.blocks.find((b: any) => b.id === 'e2e-q1').type, 'paragraph');
+});

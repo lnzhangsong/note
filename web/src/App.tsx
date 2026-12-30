@@ -1160,7 +1160,7 @@ export default function App() {
                     </div>
                     <div className='panel-label'>装饰</div>
                     <div className='fmt-seg'>
-                      <button className={'fmt-seg-btn fmt-deco' + (activeBlockType === 'quote' ? ' active' : '')} aria-pressed={activeBlockType === 'quote'} title='焦点装饰：转为引用' onClick={() => setBlockType('quote', {})}><span className='fmt-bar' /> 焦点</button>
+                      <button className={'fmt-seg-btn fmt-deco' + (activeBlockType === 'quote' ? ' active' : '')} aria-pressed={activeBlockType === 'quote'} title='焦点装饰：转为引用 / 再次点击取消' onClick={() => setBlockType(activeBlockType === 'quote' ? 'paragraph' : 'quote')}><span className='fmt-bar' /> 焦点</button>
                       <button className={'fmt-seg-btn fmt-deco' + (activeBlockBg === 'gray' ? ' active' : '')} aria-pressed={activeBlockBg === 'gray'} title='块装饰：灰底' onClick={() => setBlockProp({ backgroundColor: activeBlockBg === 'gray' ? 'default' : 'gray' })}>块</button>
                     </div>
                     <div className='panel-label'>颜色</div>
