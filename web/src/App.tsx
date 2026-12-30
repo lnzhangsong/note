@@ -8,7 +8,7 @@ import { zh } from '@blocknote/core/locales';
 import { unzipSync } from 'fflate';
 import {
   AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Bold, Check, ChevronDown, ChevronRight, Code, Copy, Download, ExternalLink, Feather, FilePlus, FileText, Folder, FolderOpen, FolderPlus, Hash, Image as ImageIcon, Inbox, IndentDecrease, IndentIncrease, Info, Italic,
-  LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Moon, MoreHorizontal, Palette, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Upload, Users, Workflow, X,
+  LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Monitor, Moon, MoreHorizontal, Palette, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Upload, Users, Workflow, X,
 } from 'lucide-react';
 import { api, ApiError } from './api';
 import DocGallery from './DocGallery';
@@ -440,8 +440,22 @@ function TemplateModal({ templates, loading, usingId, onClose, onUse }: {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => { try { return (localStorage.getItem('cw-theme') as 'dark' | 'light') || 'dark'; } catch { return 'dark'; } });
-  useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('cw-theme', theme); } catch { /* ignore */ } }, [theme]);
+  const [themePref, setThemePref] = useState<'dark' | 'light' | 'system'>(() => {
+    try { const v = localStorage.getItem('cw-theme'); return v === 'light' || v === 'dark' || v === 'system' ? v : 'dark'; } catch { return 'dark'; }
+  });
+  const [systemDark, setSystemDark] = useState<boolean>(() => {
+    try { return window.matchMedia('(prefers-color-scheme: dark)').matches; } catch { return true; }
+  });
+  useEffect(() => {
+    let mq: MediaQueryList;
+    try { mq = window.matchMedia('(prefers-color-scheme: dark)'); } catch { return; }
+    const onChange = () => setSystemDark(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  const theme: 'dark' | 'light' = themePref === 'system' ? (systemDark ? 'dark' : 'light') : themePref;
+  useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('cw-theme', themePref); } catch { /* ignore */ } }, [theme, themePref]);
   const [auth, setAuth] = useState<'checking' | 'authed' | 'guest'>('checking');
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [spaces, setSpaces] = useState<Space[]>([]);
@@ -1082,7 +1096,9 @@ export default function App() {
         </div>
 
         <div className='sidebar-foot sb-foot'>
-          <button className='ghost-btn sb-theme-btn' title='切换主题' onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? '浅色' : '深色'}</button>
+          <button className='ghost-btn sb-theme-btn' title='切换主题（深色 / 浅色 / 跟随系统）' onClick={() => setThemePref((t) => (t === 'dark' ? 'light' : t === 'light' ? 'system' : 'dark'))}>
+            {themePref === 'system' ? <Monitor size={15} /> : theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {themePref === 'system' ? '跟随系统' : theme === 'dark' ? '浅色' : '深色'}
+          </button>
           <button className='ghost-btn' onClick={onPickFile} disabled={importing}>{importing ? <Loader2 size={15} className='spin' /> : <Upload size={15} />} 导入</button>
           <button className='ghost-btn' onClick={() => void logout()}><LogOut size={15} /> 退出</button>
           <input ref={fileRef} type='file' accept='.json,.md,.markdown,.txt,.zip,application/json,text/markdown,text/plain,application/zip' className='hidden-file' onChange={onImportFile} />
