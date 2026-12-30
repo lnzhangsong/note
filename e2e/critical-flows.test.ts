@@ -271,7 +271,7 @@ test('focus decoration can be toggled off again', async () => {
   assert.equal(saved.blocks.find((b: any) => b.id === 'e2e-q1').type, 'paragraph');
 });
 
-test('task list checkbox aligns with the paragraph left edge and can be cancelled', async () => {
+test('task list text aligns with paragraph text and can be cancelled', async () => {
   const doc = await createDoc('E2E 列表对齐页', [
     { id: 'e2e-a1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '普通段落文字', styles: {} }], children: [] },
     { id: 'e2e-a2', type: 'checkListItem', props: { checked: false }, content: [{ type: 'text', text: '任务列表文字', styles: {} }], children: [] },
@@ -287,8 +287,9 @@ test('task list checkbox aligns with the paragraph left edge and can be cancelle
     return { paragraphLeft: p.getBoundingClientRect().left, taskLeft: c.getBoundingClientRect().left, checkboxLeft: box.getBoundingClientRect().left, checkboxRight: box.getBoundingClientRect().right };
   });
   assert.ok(alignment, 'expected paragraph and checklist elements');
-  assert.ok(Math.abs(alignment!.paragraphLeft - alignment!.checkboxLeft) <= 3, `checkbox should align with the paragraph left edge: ${JSON.stringify(alignment)}`);
-  assert.ok(alignment!.checkboxRight <= alignment!.taskLeft, 'task text should follow the checkbox');
+  assert.ok(Math.abs(alignment!.paragraphLeft - alignment!.taskLeft) < 1.5, `task text should align with paragraph text: ${JSON.stringify(alignment)}`);
+  assert.ok(alignment!.checkboxLeft >= alignment!.paragraphLeft - 20, `checkbox should hang only slightly left of the content: ${JSON.stringify(alignment)}`);
+  assert.ok(alignment!.checkboxRight <= alignment!.taskLeft + 1, 'checkbox should sit directly left of the text');
 
   await page!.click('.tool-capsule .capsule-text');
   await page!.waitForSelector('.format-tab', { timeout: 5000 });
