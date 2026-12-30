@@ -400,3 +400,35 @@ test('task list matches Craft alignment and can be cancelled', async () => {
   const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
   assert.equal(saved.blocks.find((b: any) => b.id === 'e2e-a2').type, 'paragraph');
 });
+
+test('quick open searches with highlights and opens results via keyboard', async () => {
+  const doc = await createDoc('E2E 快速打开目标文档', [
+    { id: 'e2e-qo1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'quickopen alpha 正文关键词', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/');
+  await page!.waitForSelector('.sidebar', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  await page!.keyboard.press('Control+K');
+  await page!.waitForSelector('.quick-panel', { timeout: 5000 });
+  assert.ok(await page!.locator('.quick-section').count() > 0, 'empty query shows quick actions');
+  await page!.fill('.quick-panel input', 'quickopen');
+  await page!.waitForSelector('.quick-panel .quick-item mark', { timeout: 5000 });
+  const marks = await page!.evaluate(() => Array.from(document.querySelectorAll('.quick-panel .quick-item mark')).map((m) => (m.textContent || '').toLowerCase()));
+  assert.ok(marks.some((m) => m === 'quickopen'), 'matched text should be highlighted');
+  assert.ok(await page!.locator('.quick-panel .quick-item').count() >= 1);
+  const before = await page!.evaluate(() => document.querySelector('.quick-panel .quick-item.active .quick-item-title')?.textContent || '');
+  await page!.keyboard.press('ArrowDown');
+  const after = await page!.evaluate(() => document.querySelector('.quick-panel .quick-item.active .quick-item-title')?.textContent || '');
+  const count = await page!.locator('.quick-panel .quick-item').count();
+  if (count > 1) assert.notEqual(before, after, 'ArrowDown should move the active result');
+  else assert.equal(before, after);
+  await page!.fill('.quick-panel input', 'E2E 快速打开目标文档');
+  await page!.waitForFunction(() => document.querySelector('.quick-panel .quick-item-title')?.textContent?.includes('E2E 快速打开目标文档'), undefined, { timeout: 5000 });
+  await page!.keyboard.press('Enter');
+  await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 快速打开目标文档'), undefined, { timeout: 10000 });
+  assert.equal(await page!.locator('.quick-panel').count(), 0);
+  await page!.keyboard.press('Control+K');
+  await page!.waitForSelector('.quick-panel', { timeout: 5000 });
+  await page!.keyboard.press('Escape');
+  await page!.waitForFunction(() => !document.querySelector('.quick-panel'), undefined, { timeout: 3000 });
+});

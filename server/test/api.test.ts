@@ -256,3 +256,22 @@ test('tasks API aggregates checklist items and reflects toggles', async () => {
   assert.equal(tasks.find((t: any) => t.docId === doc.body.id && t.blockId === 'task-1').checked, true);
   await api('/api/documents/' + doc.body.id, { method: 'DELETE' });
 });
+
+test('search ranks title matches above body matches and requires every term', async () => {
+  const spaces = await api('/api/spaces');
+  const titleDoc = await api('/api/documents', { body: { title: 'Zebra 标题优先', spaceId: spaces.body[0].id, blocks: [] } });
+  const bodyDoc = await api('/api/documents', { body: { title: '正文关键词文档', spaceId: spaces.body[0].id, blocks: [
+    { id: 's-p1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'zebra 正文 alpha 关键词', styles: {} }], children: [] },
+  ] } });
+  const one = await api('/api/search?q=' + encodeURIComponent('zebra'));
+  const ids = one.body.map((d: any) => d.id);
+  assert.ok(ids.includes(titleDoc.body.id) && ids.includes(bodyDoc.body.id));
+  assert.ok(ids.indexOf(titleDoc.body.id) < ids.indexOf(bodyDoc.body.id), 'title match should be ranked first');
+  const multi = await api('/api/search?q=' + encodeURIComponent('zebra alpha'));
+  assert.ok(multi.body.some((d: any) => d.id === bodyDoc.body.id), 'multi-term search finds documents containing all terms');
+  assert.ok(!multi.body.some((d: any) => d.id === titleDoc.body.id), 'multi-term search excludes documents missing a term');
+  const found = multi.body.find((d: any) => d.id === bodyDoc.body.id);
+  assert.match(found.snippet, /zebra/i);
+  await api('/api/documents/' + titleDoc.body.id, { method: 'DELETE' });
+  await api('/api/documents/' + bodyDoc.body.id, { method: 'DELETE' });
+});

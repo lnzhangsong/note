@@ -891,16 +891,44 @@ async function main() {
     return tasks.sort((a, b) => b.updatedAt - a.updatedAt);
   });
 
+  // Search across all documents: every term must match (title or content);
+  // results are ranked by relevance (title hits weigh more than body hits).
   app.get('/api/search', { preHandler: requireAuth }, async (request) => {
-    const q = String((request.query as any).q || '').trim();
-    if (!q) return [];
-    const rows = db.prepare('SELECT * FROM documents WHERE deleted_at = 0 AND (instr(lower(title), lower(?)) > 0 OR instr(lower(search_text), lower(?)) > 0) ORDER BY updated_at DESC LIMIT 50').all(q, q) as unknown as DocRow[];
-    return rows.map((r) => {
+    const raw = String((request.query as any).q || '').trim();
+    if (!raw) return [];
+    const terms = Array.from(new Set(raw.toLowerCase().split(/\s+/).filter(Boolean))).slice(0, 6);
+    if (!terms.length) return [];
+    const rows = db.prepare('SELECT * FROM documents WHERE deleted_at = 0').all() as unknown as DocRow[];
+    const scored: { r: DocRow; score: number; text: string }[] = [];
+    for (const r of rows) {
+      const title = (r.title || '').toLowerCase();
+      const text = (r.search_text || '').toLowerCase();
+      let score = 0;
+      let matchedAll = true;
+      for (const term of terms) {
+        const inTitle = title === term ? 60 : title.startsWith(term) ? 35 : title.includes(term) ? 20 : 0;
+        let count = 0;
+        let from = 0;
+        while (count < 12) { const i = text.indexOf(term, from); if (i < 0) break; count++; from = i + term.length; }
+        const inText = count ? 12 + count * 3 : 0;
+        if (!inTitle && !inText) { matchedAll = false; break; }
+        score += inTitle + inText;
+      }
+      if (!matchedAll) continue;
+      if (title === raw.toLowerCase()) score += 60;
+      scored.push({ r, score, text });
+    }
+    scored.sort((a, b) => b.score - a.score || (b.r.updated_at || 0) - (a.r.updated_at || 0));
+    return scored.slice(0, 50).map(({ r, text }) => {
       const meta = toMeta(r);
-      const text = r.search_text || '';
-      const idx = text.toLowerCase().indexOf(q.toLowerCase());
+      let idx = -1;
+      for (const term of terms) { const i = text.indexOf(term); if (i >= 0 && (idx < 0 || i < idx)) idx = i; }
       let snippet = meta.preview;
-      if (idx >= 0) { const start = Math.max(0, idx - 30); snippet = (start > 0 ? '…' : '') + text.slice(start, start + 100).replace(/\s+/g, ' ') + (start + 100 < text.length ? '…' : ''); }
+      if (idx >= 0) {
+        const body = r.search_text || '';
+        const start = Math.max(0, idx - 30);
+        snippet = (start > 0 ? '…' : '') + body.slice(start, start + 110).replace(/\s+/g, ' ') + (start + 110 < body.length ? '…' : '');
+      }
       return { ...meta, snippet };
     });
   });

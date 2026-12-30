@@ -18,6 +18,13 @@ type DocMeta = {
   pageStyle?: Record<string, string>; previewBlocks?: any[];
 };
 type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; pageStyle?: Record<string, string>; blocks: any[]; createdAt: number; updatedAt: number };
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function highlightMatch(text: string, query: string): ReactNode {
+  const terms = Array.from(new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))).slice(0, 6).map(escapeRe);
+  if (!terms.length || !text) return text;
+  const re = new RegExp('(' + terms.join('|') + ')', 'gi');
+  return text.split(re).map((part, i) => (i % 2 === 1 ? <mark key={i}>{part}</mark> : part));
+}
 type VersionInfo = { id: number; docId: string; title: string; reason: string; createdAt: number; textLength: number };
 type BackupInfo = { name: string; size: number; createdAt: number };
 type TaskItem = { docId: string; docTitle: string; docIcon: string; blockId: string; text: string; checked: boolean; updatedAt: number };
@@ -284,6 +291,11 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [searchResults, setSearchResults] = useState<(DocMeta & { snippet?: string })[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState('');
+  const [quickResults, setQuickResults] = useState<(DocMeta & { snippet?: string })[]>([]);
+  const [quickIndex, setQuickIndex] = useState(0);
+  const [quickBusy, setQuickBusy] = useState(false);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -525,6 +537,35 @@ export default function App() {
   }, [search, handleError]);
 
   const currentSpace = spaces.find((s) => s.id === spaceId) || null;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickQuery('');
+        setQuickResults([]);
+        setQuickIndex(0);
+        setQuickOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!quickOpen) return;
+    const q = quickQuery.trim();
+    if (!q) { setQuickResults([]); setQuickBusy(false); setQuickIndex(0); return; }
+    setQuickBusy(true);
+    const t = window.setTimeout(async () => {
+      try {
+        const res = await api<(DocMeta & { snippet?: string })[]>('/api/search?q=' + encodeURIComponent(q));
+        setQuickResults(res);
+        setQuickIndex(0);
+      } catch (e) { handleError(e); } finally { setQuickBusy(false); }
+    }, 160);
+    return () => window.clearTimeout(t);
+  }, [quickOpen, quickQuery, handleError]);
 
   const filteredDocs = useMemo(() => {
     // Craft embeds pageCard child pages inside their parent; only top-level documents belong in galleries.
@@ -1054,6 +1095,12 @@ export default function App() {
   const showLoadingTemplates = templateOpen && templates.length === 0;
   const visibleTasks = tasks.filter((t) => (taskFilter === 'all' ? true : taskFilter === 'open' ? !t.checked : t.checked));
   const subtitle = search.trim() ? (searching ? '正在搜索…' : `${filteredDocs.length} 条结果`) : `${filteredDocs.length} 篇文档`;
+  const quickActions = [
+    { key: 'new', label: '新建文档', hint: '创建一篇空白文档', icon: <FilePlus size={16} />, run: () => void createDoc() },
+    { key: 'today', label: '今日笔记', hint: '打开或创建今天的笔记', icon: <CalendarDays size={16} />, run: () => void openTodayNote() },
+    { key: 'tasks', label: '任务', hint: '查看全部待办', icon: <ListTodo size={16} />, run: () => void openTasks() },
+    { key: 'templates', label: '模板中心', hint: '从模板新建文档', icon: <LayoutTemplate size={16} />, run: () => void openTemplates() },
+  ];
 
   return (
     <div className='app'>
@@ -1083,6 +1130,7 @@ export default function App() {
           <button className={'sb-row' + (viewFilter.kind === 'all' && !searchResults && !doc && !showTasks ? ' active' : '')} onClick={() => { setViewFilter({ kind: 'all' }); setSearch(''); goHome(); }}><FileText size={16} /><span>所有文档</span></button>
           <button className={'sb-row' + (showTasks && !doc ? ' active' : '')} onClick={() => void openTasks()}><ListTodo size={16} /><span>任务</span></button>
           <button className='sb-row' onClick={() => void openTodayNote()}><CalendarDays size={16} /><span>今日笔记</span></button>
+          <button className='sb-row' onClick={() => { setQuickQuery(''); setQuickResults([]); setQuickIndex(0); setQuickOpen(true); }}><Search size={16} /><span>快速打开</span><kbd className='sb-kbd'>⌘K</kbd></button>
         </div>
 
         <div className='sidebar-scroll sb-scroll'>
@@ -1479,6 +1527,56 @@ export default function App() {
       </main>
 
       {templateOpen ? <TemplateModal templates={templates} loading={showLoadingTemplates} usingId={usingTemplateId} onClose={() => setTemplateOpen(false)} onUse={useTemplate} /> : null}
+      {quickOpen ? (
+        <div className='quick-backdrop' onClick={() => setQuickOpen(false)}>
+          <div className='quick-panel' role='dialog' aria-label='快速打开' onClick={(e) => e.stopPropagation()}>
+            <div className='quick-input-row'>
+              <Search size={17} />
+              <input autoFocus value={quickQuery} onChange={(e) => { setQuickQuery(e.target.value); setQuickIndex(0); }} placeholder='搜索文档，或输入关键词…' aria-label='快速打开' onKeyDown={(e) => {
+                const total = quickQuery.trim() ? quickResults.length : quickActions.length;
+                if (e.key === 'Escape') { e.preventDefault(); setQuickOpen(false); }
+                else if (e.key === 'ArrowDown') { e.preventDefault(); setQuickIndex((i) => (total ? (i + 1) % total : 0)); }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); setQuickIndex((i) => (total ? (i - 1 + total) % total : 0)); }
+                else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (quickQuery.trim()) { const target = quickResults[quickIndex]; if (target) { setQuickOpen(false); openFromList(target); } }
+                  else { const a = quickActions[quickIndex]; if (a) { setQuickOpen(false); a.run(); } }
+                }
+              }} />
+              {quickBusy ? <Loader2 size={15} className='spin' /> : <span className='quick-esc'>ESC</span>}
+            </div>
+            <div className='quick-list'>
+              {quickQuery.trim() ? (
+                quickBusy && quickResults.length === 0 ? <div className='quick-empty'>正在搜索…</div>
+                  : quickResults.length === 0 ? <div className='quick-empty'>没有匹配「{quickQuery.trim()}」的文档</div>
+                    : quickResults.map((r, i) => (
+                      <button key={r.id} className={'quick-item' + (i === quickIndex ? ' active' : '')} onMouseEnter={() => setQuickIndex(i)} onClick={() => { setQuickOpen(false); openFromList(r); }}>
+                        <span className='quick-item-icon'>{r.icon || <FileText size={15} />}</span>
+                        <span className='quick-item-main'>
+                          <span className='quick-item-title'>{highlightMatch(r.title || '未命名文档', quickQuery)}</span>
+                          <span className='quick-item-sub'>{highlightMatch(r.snippet || r.preview || '', quickQuery)}</span>
+                        </span>
+                      </button>
+                    ))
+              ) : (
+                <>
+                  <div className='quick-section'>快捷操作</div>
+                  {quickActions.map((a, i) => (
+                    <button key={a.key} className={'quick-item' + (i === quickIndex ? ' active' : '')} onMouseEnter={() => setQuickIndex(i)} onClick={() => { setQuickOpen(false); a.run(); }}>
+                      <span className='quick-item-icon'>{a.icon}</span>
+                      <span className='quick-item-main'>
+                        <span className='quick-item-title'>{a.label}</span>
+                        <span className='quick-item-sub'>{a.hint}</span>
+                      </span>
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+            <div className='quick-foot'><span>↑↓ 选择</span><span>↵ 打开</span><span>esc 关闭</span><span className='quick-foot-right'>搜索全部文档</span></div>
+          </div>
+        </div>
+      ) : null}
       {linkPickerOpen ? (
         <div className='modal-backdrop' onClick={() => setLinkPickerOpen(false)}>
           <div className='modal link-modal' onClick={(e) => e.stopPropagation()}>
