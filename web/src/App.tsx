@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { ChangeEvent, CSSProperties, FormEvent, ReactNode } from 'react';
 import { unzipSync } from 'fflate';
 import {
-  AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Bold, Check, ChevronDown, ChevronRight, Code, Copy, Download, ExternalLink, Feather, FilePlus, FileText, Folder, FolderOpen, FolderPlus, Hash, Image as ImageIcon, Inbox, IndentDecrease, IndentIncrease, Info, Italic,
+  AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Bold, Check, ChevronDown, ChevronRight, Code, Copy, Database, Download, ExternalLink, Feather, FilePlus, FileText, Folder, FolderOpen, FolderPlus, Hash, Image as ImageIcon, Inbox, IndentDecrease, IndentIncrease, Info, Italic,
   History, LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Monitor, Moon, MoreHorizontal, Palette, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Upload, Users, Workflow, X,
 } from 'lucide-react';
 import { api, ApiError } from './api';
@@ -19,6 +19,7 @@ type DocMeta = {
 };
 type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; pageStyle?: Record<string, string>; blocks: any[]; createdAt: number; updatedAt: number };
 type VersionInfo = { id: number; docId: string; title: string; reason: string; createdAt: number; textLength: number };
+type BackupInfo = { name: string; size: number; createdAt: number };
 type Space = { id: string; name: string; icon: string; createdAt: number };
 type Folder = { id: string; name: string; icon: string; parentId: string; spaceId: string; createdAt: number; updatedAt: number };
 type TemplateInfo = { id: string; name: string; category: string; icon: string; blockCount: number };
@@ -290,6 +291,9 @@ export default function App() {
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [versions, setVersions] = useState<VersionInfo[]>([]);
   const [versionsBusy, setVersionsBusy] = useState(false);
+  const [backupsOpen, setBackupsOpen] = useState(false);
+  const [backups, setBackups] = useState<BackupInfo[]>([]);
+  const [backupsBusy, setBackupsBusy] = useState(false);
   const [editorEpoch, setEditorEpoch] = useState(0);
   const skipEditorFlushRef = useRef(false);
   const [usingTemplateId, setUsingTemplateId] = useState<string | null>(null);
@@ -662,6 +666,20 @@ export default function App() {
       await refreshDocs();
       showToast('已从回收站恢复');
     } catch (e) { handleError(e); } finally { setTrashBusy(false); }
+  };
+
+  const openBackups = async () => {
+    setBackupsOpen(true); setBackupsBusy(true);
+    try { setBackups(await api<BackupInfo[]>('/api/backups')); }
+    catch (e) { handleError(e); } finally { setBackupsBusy(false); }
+  };
+  const createBackup = async () => {
+    setBackupsBusy(true);
+    try {
+      await api('/api/backups', { method: 'POST' });
+      setBackups(await api<BackupInfo[]>('/api/backups'));
+      showToast('已创建备份');
+    } catch (e) { handleError(e); } finally { setBackupsBusy(false); }
   };
   const deleteForever = async (m: DocMeta) => {
     if (!window.confirm(`永久删除「${m.title || '未命名文档'}」？其子文档与版本历史将一并删除，无法恢复。`)) return;
@@ -1039,6 +1057,7 @@ export default function App() {
             {themePref === 'system' ? <Monitor size={15} /> : theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
           <button className='ghost-btn' title='回收站' aria-label='回收站' onClick={() => void openTrash()}><Trash2 size={15} /></button>
+          <button className='ghost-btn' title='备份' aria-label='备份' onClick={() => void openBackups()}><Database size={15} /></button>
           <button className='ghost-btn' title='导入' aria-label='导入' onClick={onPickFile} disabled={importing}>{importing ? <Loader2 size={15} className='spin' /> : <Upload size={15} />}</button>
           <button className='ghost-btn' title='退出' aria-label='退出' onClick={() => void logout()}><LogOut size={15} /></button>
           <input ref={fileRef} type='file' accept='.json,.md,.markdown,.txt,.zip,application/json,text/markdown,text/plain,application/zip' className='hidden-file' onChange={onImportFile} />
@@ -1431,6 +1450,35 @@ export default function App() {
                         <div className='trash-meta'>{new Date(v.createdAt).toLocaleString('zh-CN')} · {v.textLength} 字符</div>
                       </div>
                       <button className='ghost-btn bordered' disabled={versionsBusy} onClick={() => void restoreVersion(v)}>恢复此版本</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+          </div>
+        </div>
+      ) : null}
+      {backupsOpen ? (
+        <div className='modal-backdrop' onClick={() => setBackupsOpen(false)}>
+          <div className='modal trash-modal backup-modal' onClick={(e) => e.stopPropagation()}>
+            <div className='modal-head'>
+              <div><h2>数据备份</h2><p>每日自动备份，保留最近 10 份；也可以立即创建并下载</p></div>
+              <div className='version-head-actions'>
+                <button className='pill-btn' disabled={backupsBusy} onClick={() => void createBackup()}><Plus size={14} /> 立即备份</button>
+                <button className='icon-btn' onClick={() => setBackupsOpen(false)}><X size={18} /></button>
+              </div>
+            </div>
+            {backupsBusy && backups.length === 0 ? <div className='modal-loading'><Loader2 size={18} className='spin' /> 正在读取备份…</div>
+              : backups.length === 0 ? <div className='modal-loading'>还没有备份</div>
+              : (
+                <div className='trash-list'>
+                  {backups.map((b) => (
+                    <div key={b.name} className='trash-row'>
+                      <span className='trash-icon'><Database size={16} /></span>
+                      <div className='trash-info'>
+                        <div className='trash-title'>{b.name}</div>
+                        <div className='trash-meta'>{new Date(b.createdAt).toLocaleString('zh-CN')} · {(b.size / 1024).toFixed(0)} KB</div>
+                      </div>
+                      <a className='ghost-btn bordered' href={'/api/backups/' + encodeURIComponent(b.name)} download={b.name}>下载</a>
                     </div>
                   ))}
                 </div>

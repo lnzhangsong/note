@@ -641,6 +641,7 @@ img.cw-pagecard-avatar { background: transparent !important; }
 .trash-title { font-size: 13.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .trash-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .trash-danger { color: var(--danger) !important; }
+.trash-row a.ghost-btn { text-decoration: none; color: var(--text); }
 .version-head-actions { display: flex; align-items: center; gap: 6px; }
 .version-reason { font-size: 10.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 6px; margin-left: 4px; vertical-align: middle; }
 html[data-theme='dark'] .trash-row:hover { background: rgba(255, 255, 255, .05); }
@@ -706,7 +707,7 @@ html[data-theme='dark'] .folder-icon-pop { background: #1f1f1f; border-color: rg
 .sidebar .mini-btn:hover { color: #ffffff; background: rgba(255, 255, 255, .1); }
 .sb-add-folder { display: flex; align-items: center; gap: 6px; width: 100%; border: none; background: transparent; color: #8f8f8f; font-size: 12.5px; padding: 6px 8px; margin-top: 2px; cursor: pointer; text-align: left; border-radius: 6px; }
 .sb-add-folder:hover { color: #dddddd; background: rgba(255, 255, 255, .06); }
-.sb-foot { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; border-top: 1px solid rgba(255, 255, 255, .08); padding-top: 8px; }
+.sb-foot { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; border-top: 1px solid rgba(255, 255, 255, .08); padding-top: 8px; }
 .sb-foot .ghost-btn { white-space: nowrap; min-width: 0; padding: 7px 0; }
 .sidebar .sb-foot .ghost-btn { color: #bfbfbf; background: transparent; border: none; padding: 7px 9px; }
 .sidebar .sb-foot .ghost-btn:hover { color: #ffffff; background: rgba(255, 255, 255, .07); }

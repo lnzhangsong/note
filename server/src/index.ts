@@ -23,6 +23,7 @@ const WEB_DIST = process.env.WEB_DIST ? path.resolve(PROJECT_ROOT, process.env.W
 const SEED_DIR = path.join(SERVER_ROOT, 'seed');
 const TEMPLATES_DIR = path.join(SERVER_ROOT, 'templates');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const APP_PASSWORD = process.env.APP_PASSWORD || 'craftweb';
 const COOKIE_NAME = 'cw_session';
 const SESSION_MS = 1000 * 60 * 60 * 24 * 30;
@@ -31,6 +32,7 @@ const PORT = Number(process.env.PORT || 8788);
 const HOST = process.env.HOST || '127.0.0.1';
 
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(BACKUP_DIR, { recursive: true });
 const db = new DatabaseSync(path.join(DATA_DIR, 'craftweb.db'));
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec(`
@@ -366,6 +368,45 @@ function listVersions(docId: string) {
     return { id: r.id, docId, title: r.title, reason: r.reason, createdAt: r.created_at, textLength: count };
   });
 }
+
+const MAX_BACKUPS = 10;
+function listBackups() {
+  try {
+    return fs.readdirSync(BACKUP_DIR)
+      .filter((name) => /^craftweb-\d{8}-\d{6}(-\d+)?\.db$/.test(name))
+      .map((name) => { const st = fs.statSync(path.join(BACKUP_DIR, name)); return { name, size: st.size, createdAt: st.mtimeMs }; })
+      .sort((a, b) => b.createdAt - a.createdAt);
+  } catch { return []; }
+}
+function pruneBackups() {
+  const all = listBackups();
+  for (const old of all.slice(MAX_BACKUPS)) {
+    try { fs.rmSync(path.join(BACKUP_DIR, old.name)); } catch { /* ignore */ }
+  }
+}
+function createBackup(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  let name = `craftweb-${stamp}.db`;
+  let i = 1;
+  while (fs.existsSync(path.join(BACKUP_DIR, name))) name = `craftweb-${stamp}-${i++}.db`;
+  const dest = path.join(BACKUP_DIR, name);
+  db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);
+  pruneBackups();
+  return name;
+}
+function ensureDailyBackup() {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const dayPrefix = `craftweb-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-`;
+  if (!listBackups().some((b) => b.name.startsWith(dayPrefix))) {
+    try { createBackup(); } catch (e) { console.error('[backup] daily backup failed', e); }
+  }
+}
+ensureDailyBackup();
+const backupTimer = setInterval(ensureDailyBackup, 60 * 60 * 1000);
+backupTimer.unref?.();
 
 /** Rewrite in-app document references (pageLink.docId and inline doc links) to duplicated document ids. */
 function rewriteDocRefs(value: any, idMap: Map<string, string>): any {
@@ -720,6 +761,27 @@ async function main() {
       throw e;
     }
     return { ok: true, deleted: ids.length, deletedIds: ids };
+  });
+
+  // ---------- backups ----------
+  app.get('/api/backups', { preHandler: requireAuth }, async () => listBackups());
+  app.post('/api/backups', { preHandler: requireAuth }, async (request, reply) => {
+    try {
+      const name = createBackup();
+      return reply.code(201).send({ name });
+    } catch (e: any) {
+      request.log.error(e);
+      return reply.code(500).send({ error: '备份失败：' + (e?.message || 'unknown') });
+    }
+  });
+  app.get('/api/backups/:name', { preHandler: requireAuth }, async (request, reply) => {
+    const { name } = request.params as { name: string };
+    if (!/^craftweb-\d{8}-\d{6}(-\d+)?\.db$/.test(name)) return reply.code(400).send({ error: '无效的备份文件名' });
+    const fp = path.join(BACKUP_DIR, name);
+    if (!fs.existsSync(fp)) return reply.code(404).send({ error: '备份不存在' });
+    reply.header('Content-Type', 'application/octet-stream');
+    reply.header('Content-Disposition', `attachment; filename="${name}"`);
+    return reply.send(fs.createReadStream(fp));
   });
 
   app.get('/api/documents/:id/versions', { preHandler: requireAuth }, async (request, reply) => {

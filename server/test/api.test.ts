@@ -218,3 +218,21 @@ test('version history snapshots edits, manual snapshots and restores', async () 
   versions = (await api('/api/documents/' + id + '/versions')).body;
   assert.ok(versions.some((v: any) => v.reason === 'before-restore'), 'restoring creates a safety snapshot');
 });
+
+test('backups can be listed, created and downloaded', async () => {
+  const list = await api('/api/backups');
+  assert.equal(list.status, 200);
+  assert.ok(Array.isArray(list.body));
+  const created = await api('/api/backups', { method: 'POST' });
+  assert.equal(created.status, 201);
+  assert.match(created.body.name, /^craftweb-\d{8}-\d{6}(-\d+)?\.db$/);
+  const list2 = await api('/api/backups');
+  assert.ok(list2.body.some((b: any) => b.name === created.body.name && b.size > 0));
+  const dl = await fetch(base + '/api/backups/' + created.body.name, { headers: { cookie } });
+  assert.equal(dl.status, 200);
+  assert.match(dl.headers.get('content-disposition') || '', /attachment/);
+  const buf = Buffer.from(await dl.arrayBuffer());
+  assert.equal(buf.subarray(0, 15).toString(), 'SQLite format 3');
+  const bad = await api('/api/backups/not-a-backup.db');
+  assert.equal(bad.status, 400);
+});

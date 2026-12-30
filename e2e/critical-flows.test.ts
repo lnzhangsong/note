@@ -304,6 +304,18 @@ test('dark document colors work and the page icon sits inline with the title', a
   await page!.click('.style-swatch-btn[title="文档颜色"]').catch(() => {});
 });
 
+test('backup modal creates and lists a backup', async () => {
+  await page!.goto(base + '/');
+  await page!.waitForSelector('.sidebar', { timeout: 10000 });
+  await page!.click('.sidebar-foot button[title="备份"]');
+  await page!.waitForSelector('.backup-modal', { timeout: 5000 });
+  await page!.click('.backup-modal button:has-text("立即备份")');
+  await page!.waitForSelector('.backup-modal .trash-row', { timeout: 8000 });
+  const rowText = await page!.locator('.backup-modal .trash-row').first().innerText();
+  assert.match(rowText, /craftweb-\d{8}-\d{6}.*\.db/);
+  assert.equal(await page!.locator('.backup-modal .trash-row a.ghost-btn').first().getAttribute('download') !== null, true);
+});
+
 test('focus decoration can be toggled off again', async () => {
   const doc = await createDoc('E2E 焦点装饰页', [{ id: 'e2e-q1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '焦点切换测试', styles: {} }], children: [] }]);
   await page!.goto(base + '/doc/' + doc.id);
