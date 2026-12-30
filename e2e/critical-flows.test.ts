@@ -252,6 +252,25 @@ test('format panel reflects the selection and keeps it after formatting', async 
   assert.equal(afterToggleOff.text.includes('格式联动测试文字'), true);
 });
 
+test('page cards keep one consistent width across 3-card and 5-card rows', async () => {
+  const card = (i: number) => ({ id: 'pc' + i, type: 'pageLink', props: { docId: '', title: '卡片 ' + i, icon: '📄', description: '说明文字', tone: i <= 3 ? 'white' : 'pink' }, children: [] });
+  const doc = await createDoc('E2E 卡片宽度页', [
+    card(1), card(2), card(3),
+    { id: 'pc-h', type: 'heading', props: { level: 2 }, content: [{ type: 'text', text: '第二组', styles: {} }], children: [] },
+    card(4), card(5), card(6), card(7), card(8),
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForFunction(() => document.querySelectorAll('.cw-pagecard').length === 8, undefined, { timeout: 10000 });
+  const widths = await page!.evaluate(() => Array.from(document.querySelectorAll('.cw-pagecard')).map((el) => Math.round(el.getBoundingClientRect().width * 10) / 10));
+  const maxDiff = Math.max(...widths) - Math.min(...widths);
+  assert.ok(maxDiff <= 1, `all page cards should share the same width, got ${JSON.stringify(widths)}`);
+  const rows = await page!.evaluate(() => Array.from(document.querySelectorAll('.cw-pagecard')).map((el) => Math.round(el.getBoundingClientRect().top)));
+  assert.equal(rows[0], rows[1]);
+  assert.equal(rows[1], rows[2]);
+  assert.equal(rows[3], rows[7], 'five cards should sit in one row');
+  assert.notEqual(rows[2], rows[3], 'heading starts a new card row');
+});
+
 test('focus decoration can be toggled off again', async () => {
   const doc = await createDoc('E2E 焦点装饰页', [{ id: 'e2e-q1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '焦点切换测试', styles: {} }], children: [] }]);
   await page!.goto(base + '/doc/' + doc.id);
