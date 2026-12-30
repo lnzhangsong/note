@@ -27,7 +27,6 @@ function highlightMatch(text: string, query: string): ReactNode {
 }
 type VersionInfo = { id: number; docId: string; title: string; reason: string; createdAt: number; textLength: number };
 type BackupInfo = { name: string; size: number; createdAt: number };
-type TaskItem = { docId: string; docTitle: string; docIcon: string; blockId: string; text: string; checked: boolean; updatedAt: number };
 type Space = { id: string; name: string; icon: string; createdAt: number };
 type Folder = { id: string; name: string; icon: string; parentId: string; spaceId: string; createdAt: number; updatedAt: number };
 type TemplateInfo = { id: string; name: string; category: string; icon: string; blockCount: number };
@@ -307,13 +306,9 @@ export default function App() {
   const [backupsOpen, setBackupsOpen] = useState(false);
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [backupsBusy, setBackupsBusy] = useState(false);
- const [showTasks, setShowTasks] = useState(false);
  const [showCalendar, setShowCalendar] = useState(false);
   const [editorReady, setEditorReady] = useState(false);
   const [calMonth, setCalMonth] = useState(() => { const d = new Date(); return d.getFullYear() * 12 + d.getMonth(); });
-  const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [tasksBusy, setTasksBusy] = useState(false);
-  const [taskFilter, setTaskFilter] = useState<'all' | 'open' | 'done'>('all');
   const [editorEpoch, setEditorEpoch] = useState(0);
   const skipEditorFlushRef = useRef(false);
   const [usingTemplateId, setUsingTemplateId] = useState<string | null>(null);
@@ -362,7 +357,7 @@ export default function App() {
     showToast(e?.message || '操作失败', 'err');
   }, [showToast]);
 
-  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); setVersionsOpen(false); setShowTasks(false); setShowCalendar(false); }, []);
+  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); setVersionsOpen(false); setShowCalendar(false); }, []);
 
   const goHome = useCallback(() => { clearDoc(); syncDocRoute(null, 'push'); }, [clearDoc]);
 
@@ -622,7 +617,6 @@ export default function App() {
     if (m.spaceId && m.spaceId !== spaceId) setSpaceId(m.spaceId);
     if (search.trim()) setSearch('');
     setShowCalendar(false);
-    setShowTasks(false);
     void openDoc(m.id);
   };
 
@@ -758,38 +752,6 @@ export default function App() {
     } catch (err) { handleError(err); } finally { setBackupsBusy(false); }
   };
 
-  const refreshTasks = useCallback(async () => {
-    try { setTasks(await api<TaskItem[]>('/api/tasks')); }
-    catch (e) { handleError(e); }
-  }, [handleError]);
-  const openTasks = async () => {
-    clearDoc();
-    setShowTasks(true);
-    setTaskFilter('all');
-    setTasksBusy(true);
-    await refreshTasks();
-    setTasksBusy(false);
-  };
-  const toggleTask = async (t: TaskItem) => {
-    try {
-      const d = await api<Doc>(`/api/documents/${t.docId}`);
-      let changed = false;
-      const walk = (arr: any[]) => {
-        for (const b of arr || []) {
-          if (!changed && b?.id === t.blockId && b.type === 'checkListItem') {
-            b.props = { ...(b.props || {}), checked: !b.props?.checked };
-            changed = true;
-            return;
-          }
-          if (!changed && Array.isArray(b?.children)) walk(b.children);
-        }
-      };
-      walk(d.blocks);
-      if (!changed) return;
-      await api(`/api/documents/${t.docId}`, { method: 'PUT', body: { blocks: d.blocks } });
-      setTasks((prev) => prev.map((x) => (x.docId === t.docId && x.blockId === t.blockId ? { ...x, checked: !x.checked } : x)));
-    } catch (e) { handleError(e); }
-  };
   const openDailyNote = async (title: string) => {
     try {
       const existing = docs.find((m) => !m.parentId && m.title === title);
@@ -797,21 +759,14 @@ export default function App() {
       if (!id) {
         const stamp = Date.now();
         const created = await api<Doc>('/api/documents', { method: 'POST', body: { title, spaceId, folderId: '', blocks: [
-          { id: 'today-h-' + stamp, type: 'heading', props: { level: 2 }, content: [{ type: 'text', text: '今日待办', styles: {} }], children: [] },
-          { id: 'today-p-' + stamp, type: 'paragraph', props: {}, content: [], children: [] },
+          { id: 'note-p-' + stamp, type: 'paragraph', props: {}, content: [], children: [] },
         ] } });
         id = created.id;
         await refreshDocs();
       }
-      setShowTasks(false);
       setShowCalendar(false);
       await openDoc(id);
     } catch (e) { handleError(e); }
-  };
-  const openTodayNote = async () => {
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    await openDailyNote(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
   };
   const deleteForever = async (m: DocMeta) => {
     if (!window.confirm(`永久删除「${m.title || '未命名文档'}」？其子文档与版本历史将一并删除，无法恢复。`)) return;
@@ -1137,7 +1092,6 @@ export default function App() {
   const spacing = ps['spacing'] || 'dynamic';
   const wordCount = doc ? countChars(doc.blocks || []) : 0;
   const showLoadingTemplates = templateOpen && templates.length === 0;
-  const visibleTasks = tasks.filter((t) => (taskFilter === 'all' ? true : taskFilter === 'open' ? !t.checked : t.checked));
   const calendarNotes = new Map<string, DocMeta>();
   for (const m of docs) {
     const titleText = (m.title || '').trim();
@@ -1160,8 +1114,7 @@ export default function App() {
   const subtitle = search.trim() ? (searching ? '正在搜索…' : `${filteredDocs.length} 条结果`) : `${filteredDocs.length} 篇文档`;
   const quickActions = [
     { key: 'new', label: '新建文档', hint: '创建一篇空白文档', icon: <FilePlus size={16} />, run: () => void createDoc() },
-    { key: 'today', label: '今日笔记', hint: '打开或创建今天的笔记', icon: <CalendarDays size={16} />, run: () => void openTodayNote() },
-    { key: 'tasks', label: '任务', hint: '查看全部待办', icon: <ListTodo size={16} />, run: () => void openTasks() },
+    { key: 'calendar', label: '日历', hint: '查看日期笔记', icon: <CalendarDays size={16} />, run: () => { clearDoc(); setShowCalendar(true); } },
     { key: 'templates', label: '模板中心', hint: '从模板新建文档', icon: <LayoutTemplate size={16} />, run: () => void openTemplates() },
   ];
 
@@ -1190,9 +1143,7 @@ export default function App() {
 
         <div className='sb-nav'>
           <button className='sb-row sb-new' onClick={() => void createDoc()}><FilePlus size={16} /><span>新建文档</span></button>
-          <button className={'sb-row' + (viewFilter.kind === 'all' && !searchResults && !doc && !showTasks && !showCalendar ? ' active' : '')} onClick={() => { setViewFilter({ kind: 'all' }); setSearch(''); goHome(); }}><FileText size={16} /><span>所有文档</span></button>
-          <button className={'sb-row' + (showTasks && !doc ? ' active' : '')} onClick={() => void openTasks()}><ListTodo size={16} /><span>任务</span></button>
-          <button className='sb-row' onClick={() => void openTodayNote()}><CalendarDays size={16} /><span>今日笔记</span></button>
+          <button className={'sb-row' + (viewFilter.kind === 'all' && !searchResults && !doc && !showCalendar ? ' active' : '')} onClick={() => { setViewFilter({ kind: 'all' }); setSearch(''); goHome(); }}><FileText size={16} /><span>所有文档</span></button>
           <button className={'sb-row' + (showCalendar && !doc ? ' active' : '')} onClick={() => { clearDoc(); setShowCalendar(true); }}><CalendarDays size={16} /><span>日历</span></button>
           <button className='sb-row' onClick={() => { setQuickQuery(''); setQuickResults([]); setQuickIndex(0); setQuickOpen(true); }}><Search size={16} /><span>快速打开</span><kbd className='sb-kbd'>⌘K</kbd></button>
         </div>
@@ -1527,7 +1478,6 @@ export default function App() {
           <div className='gallery-wrap calendar-wrap'>
             <div className='gallery-head'>
               <div className='gallery-head-left'>
-                <button className='gallery-add' title='今日笔记' onClick={() => void openTodayNote()}><CalendarDays size={20} /></button>
                 <div>
                   <h1 className='gallery-title'>日历</h1>
                   <div className='gallery-sub'>{calendarYear} 年 {calendarMonth + 1} 月 · {calendarNotes.size} 篇日期笔记</div>
@@ -1549,41 +1499,6 @@ export default function App() {
                 </button>
               ) : <div key={c.key} className='cal-cell cal-blank' />))}
             </div>
-          </div>
-        ) : showTasks ? (
-          <div className='gallery-wrap tasks-wrap'>
-            <div className='gallery-head'>
-              <div className='gallery-head-left'>
-                <button className='gallery-add' title='新建文档' onClick={() => void createDoc()}><Plus size={20} /></button>
-                <div>
-                  <h1 className='gallery-title'>任务</h1>
-                  <div className='gallery-sub'>{tasks.length} 个待办 · {tasks.filter((t) => !t.checked).length} 个未完成</div>
-                </div>
-              </div>
-              <div className='gallery-actions task-filter'>
-                {([['all', '全部'], ['open', '未完成'], ['done', '已完成']] as const).map(([k, label]) => (
-                  <button key={k} className={'pill-btn' + (taskFilter === k ? ' primary' : '')} onClick={() => setTaskFilter(k)}>{label}</button>
-                ))}
-              </div>
-            </div>
-            {tasksBusy ? <div className='gallery-loading'><Loader2 size={16} className='spin' /> 正在加载任务…</div>
-              : visibleTasks.length === 0 ? (
-                <div className='gallery-empty'>
-                  <div className='empty-icon'><ListTodo size={30} /></div>
-                  <h2>{tasks.length === 0 ? '还没有待办任务' : '这个筛选下没有任务'}</h2>
-                  <p>在任意文档里输入待办块（任务列表），勾选状态会同步汇总到这里。</p>
-                </div>
-              ) : (
-                <div className='tasks-list'>
-                  {visibleTasks.map((t) => (
-                    <div key={t.docId + ':' + t.blockId} className={'task-row' + (t.checked ? ' checked' : '')}>
-                      <button className={'task-check' + (t.checked ? ' on' : '')} role='checkbox' aria-checked={t.checked} aria-label={t.checked ? '标记为未完成' : '标记为完成'} onClick={() => void toggleTask(t)}>{t.checked ? <Check size={12} /> : null}</button>
-                      <span className='task-text'>{t.text}</span>
-                      <button className='task-doc' title='打开所在文档' onClick={() => openFromList({ id: t.docId } as any)}>{t.docIcon || '📄'} {t.docTitle}</button>
-                    </div>
-                  ))}
-                </div>
-              )}
           </div>
         ) : (
           <div className='gallery-wrap'>

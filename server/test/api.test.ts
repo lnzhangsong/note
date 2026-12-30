@@ -237,26 +237,6 @@ test('backups can be listed, created and downloaded', async () => {
   assert.equal(bad.status, 400);
 });
 
-test('tasks API aggregates checklist items and reflects toggles', async () => {
-  const spaces = await api('/api/spaces');
-  const doc = await api('/api/documents', { body: { title: '任务聚合测试', spaceId: spaces.body[0].id, blocks: [
-    { id: 'task-1', type: 'checkListItem', props: { checked: false }, content: [{ type: 'text', text: '写周报', styles: {} }], children: [] },
-    { id: 'p-1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '普通段落', styles: {} }], children: [] },
-  ] } });
-  let tasks = (await api('/api/tasks')).body;
-  const found = tasks.find((t: any) => t.docId === doc.body.id && t.blockId === 'task-1');
-  assert.ok(found);
-  assert.equal(found.text, '写周报');
-  assert.equal(found.checked, false);
-  await api('/api/documents/' + doc.body.id, { method: 'PUT', body: { blocks: [
-    { id: 'task-1', type: 'checkListItem', props: { checked: true }, content: [{ type: 'text', text: '写周报', styles: {} }], children: [] },
-    { id: 'p-1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '普通段落', styles: {} }], children: [] },
-  ] } });
-  tasks = (await api('/api/tasks')).body;
-  assert.equal(tasks.find((t: any) => t.docId === doc.body.id && t.blockId === 'task-1').checked, true);
-  await api('/api/documents/' + doc.body.id, { method: 'DELETE' });
-});
-
 test('search ranks title matches above body matches and requires every term', async () => {
   const spaces = await api('/api/spaces');
   const titleDoc = await api('/api/documents', { body: { title: 'Zebra 标题优先', spaceId: spaces.body[0].id, blocks: [] } });

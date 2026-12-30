@@ -976,28 +976,6 @@ async function main() {
     return reply.code(201).send(copiedRoot);
   });
 
-  app.get('/api/tasks', { preHandler: requireAuth }, async () => {
-    const rows = db.prepare('SELECT id, title, icon, blocks, updated_at FROM documents WHERE deleted_at = 0').all() as { id: string; title: string; icon: string; blocks: string; updated_at: number }[];
-    const tasks: any[] = [];
-    const walk = (doc: { id: string; title: string; icon: string; updated_at: number }, blocks: any[]) => {
-      for (const b of blocks || []) {
-        if (!b || typeof b !== 'object') continue;
-        if (b.type === 'checkListItem' && b.id) {
-          tasks.push({
-            docId: doc.id, docTitle: doc.title || '未命名文档', docIcon: doc.icon || '',
-            blockId: b.id, text: cwBlockInlineText(b).trim() || '未命名任务',
-            checked: Boolean(b.props?.checked), updatedAt: doc.updated_at,
-          });
-        }
-        if (Array.isArray(b.children) && b.children.length) walk(doc, b.children);
-      }
-    };
-    for (const row of rows) {
-      try { const blocks = JSON.parse(row.blocks || '[]'); if (Array.isArray(blocks)) walk({ id: row.id, title: row.title, icon: row.icon, updated_at: row.updated_at }, blocks); } catch { /* ignore bad blocks */ }
-    }
-    return tasks.sort((a, b) => b.updatedAt - a.updatedAt);
-  });
-
   // Search across all documents: every term must match (title or content);
   // results are ranked by relevance (title hits weigh more than body hits).
   app.get('/api/search', { preHandler: requireAuth }, async (request) => {

@@ -329,25 +329,6 @@ test('topbar capsule hides while the inspector is open and can be closed from th
   assert.equal(await page!.locator('.tool-capsule').isVisible(), true, 'format capsule should return after closing inspector');
 });
 
-test('tasks view aggregates checklist items and today note opens', async () => {
-  const doc = await createDoc('E2E 任务视图页', [{ id: 'e2e-t1', type: 'checkListItem', props: { checked: false }, content: [{ type: 'text', text: 'E2E 待办事项', styles: {} }], children: [] }]);
-  await page!.goto(base + '/');
-  await page!.waitForSelector('.sidebar', { timeout: 10000 });
-  await page!.click('.sb-nav button:has-text("任务")');
-  await page!.waitForSelector('.task-row', { timeout: 8000 });
-  const row = page!.locator('.task-row').filter({ hasText: 'E2E 待办事项' }).first();
-  await row.waitFor({ timeout: 5000 });
-  await row.locator('.task-check').click();
-  await page!.waitForFunction(() => document.querySelector('.task-row .task-check')?.getAttribute('aria-checked') === 'true', undefined, { timeout: 4000 });
-  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
-  assert.equal(saved.blocks.find((b: any) => b.id === 'e2e-t1').props.checked, true);
-
-  await page!.click('.sb-nav button:has-text("今日笔记")');
-  await page!.waitForFunction(() => /^\d{4}-\d{2}-\d{2}$/.test(document.querySelector('.doc-title-input')?.value || ''), undefined, { timeout: 8000 });
-  const blocks = await page!.evaluate(() => Array.from(document.querySelectorAll('.bn-inline-content')).map((el) => el.textContent || ''));
-  assert.ok(blocks.some((t) => t.includes('今日待办')), 'today note should include the default 今日待办 heading');
-});
-
 test('focus decoration can be toggled off again', async () => {
   const doc = await createDoc('E2E 焦点装饰页', [{ id: 'e2e-q1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '焦点切换测试', styles: {} }], children: [] }]);
   await page!.goto(base + '/doc/' + doc.id);
@@ -408,9 +389,17 @@ test('quick open searches with highlights and opens results via keyboard', async
   await page!.goto(base + '/');
   await page!.waitForSelector('.sidebar', { timeout: 10000 });
   await page!.waitForTimeout(300);
+  const navLabels = await page!.evaluate(() => Array.from(document.querySelectorAll('.sidebar .sb-nav .sb-row')).map((b) => b.textContent || ''));
+  assert.ok(navLabels.some((l) => l.includes('日历')), 'calendar entry stays');
+  assert.ok(!navLabels.some((l) => l.includes('任务')), 'task entry removed');
+  assert.ok(!navLabels.some((l) => l.includes('今日笔记')), 'today note entry removed');
   await page!.keyboard.press('Control+K');
   await page!.waitForSelector('.quick-panel', { timeout: 5000 });
   assert.ok(await page!.locator('.quick-section').count() > 0, 'empty query shows quick actions');
+  const actionLabels = await page!.evaluate(() => Array.from(document.querySelectorAll('.quick-panel .quick-item-title')).map((b) => b.textContent || ''));
+  assert.ok(actionLabels.includes('日历'), 'calendar quick action stays');
+  assert.ok(!actionLabels.includes('任务'), 'task quick action removed');
+  assert.ok(!actionLabels.includes('今日笔记'), 'today note quick action removed');
   await page!.fill('.quick-panel input', 'quickopen');
   await page!.waitForSelector('.quick-panel .quick-item mark', { timeout: 5000 });
   const marks = await page!.evaluate(() => Array.from(document.querySelectorAll('.quick-panel .quick-item mark')).map((m) => (m.textContent || '').toLowerCase()));
@@ -526,7 +515,8 @@ test('daily notes calendar highlights today and opens or creates dated notes', a
   assert.equal(await page!.locator('.calendar-month-label').innerText(), labelBefore, 'today button should return to the current month');
   await page!.click('.cal-cell[data-date="' + emptyKey + '"]');
   await page!.waitForFunction((key) => document.querySelector('.doc-title-input')?.value === key, emptyKey, { timeout: 10000 });
-  await page!.waitForFunction(() => document.querySelector('.editor-host')?.textContent?.includes('今日待办'), undefined, { timeout: 10000 });
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  assert.equal(await page!.locator('.bn-block-content[data-content-type="heading"]').count(), 0, 'new dated note should not include the removed task template');
 });
 
 test('gallery and document pages keep a stable layout while loading', async () => {
