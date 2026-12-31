@@ -1501,3 +1501,53 @@ test('custom style panel edits page colors and persists', async () => {
   assert.equal(saved.pageStyle['page-bg'], '#123456');
   await page!.locator('.inspector-close').click();
 });
+
+test('selection comments and reactions persist on the document', async () => {
+  const doc = await createDoc('E2E 评论回应', [
+    { id: 'e2e-annot1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '选中文字添加批注', styles: {} }], children: [] },
+  ]);
+  const selectText = async () => {
+    await page!.locator('.editor-host .bn-inline-content').first().click();
+    await page!.keyboard.press('ControlOrMeta+A');
+    await page!.waitForSelector('.sel-capsule', { timeout: 3000 });
+  };
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await selectText();
+  await page!.locator('.sel-capsule button[title="添加评论"]').click();
+  await page!.waitForSelector('.comment-composer', { timeout: 3000 });
+  await page!.locator('.comment-composer textarea').fill('这是评论内容');
+  await page!.locator('.comment-send').click();
+  await page!.waitForSelector('.comments-tab', { timeout: 3000 });
+  const panelText = await page!.locator('.comments-tab').innerText();
+  assert.match(panelText, /这是评论内容/);
+  assert.match(panelText, /选中文字添加批注/);
+  await page!.waitForTimeout(500);
+  let saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.equal(saved.annotations.length, 1);
+  assert.equal(saved.annotations[0].kind, 'comment');
+  assert.equal(saved.annotations[0].text, '这是评论内容');
+  assert.ok(saved.annotations[0].quote.includes('选中文字添加批注'));
+  await page!.reload();
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForSelector('.comment-count-badge', { timeout: 5000 });
+  assert.equal(await page!.locator('.comment-count-badge').innerText(), '1');
+  await selectText();
+  await page!.locator('.sel-capsule button[title="添加回应"]').click();
+  await page!.waitForSelector('.reaction-picker', { timeout: 3000 });
+  await page!.locator('.reaction-options button[title="回应 👍"]').click();
+  await page!.waitForTimeout(600);
+  saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.equal(saved.annotations.length, 2);
+  assert.ok(saved.annotations.some((a: any) => a.kind === 'reaction' && a.emoji === '👍'));
+  await page!.locator('.comment-top-btn').click();
+  await page!.waitForSelector('.comments-tab', { timeout: 3000 });
+  const afterReaction = await page!.locator('.comments-tab').innerText();
+  assert.match(afterReaction, /👍/);
+  assert.equal(await page!.locator('.annotation-row').count(), 2);
+  await page!.locator('.annotation-delete').first().click();
+  await page!.waitForTimeout(500);
+  saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.equal(saved.annotations.length, 1);
+  assert.equal(saved.annotations[0].kind, 'comment');
+});

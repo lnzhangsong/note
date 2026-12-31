@@ -66,6 +66,7 @@ ensureColumn('documents', 'pinned', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('documents', 'tags', "TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('documents', 'search_text', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('documents', 'page_style', "TEXT NOT NULL DEFAULT '{}'");
+ensureColumn('documents', 'annotations', "TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('documents', 'parent_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('documents', 'deleted_at', 'INTEGER NOT NULL DEFAULT 0');
 
@@ -166,8 +167,9 @@ function slimPreviewValue(v: any, depth: number): any {
 }
 
 type DocOpts = { id?: string; spaceId?: string; folderId?: string; parentId?: string; cover?: string; tags?: string[]; isStarred?: boolean; pinned?: boolean; pageStyle?: Record<string, string> };
-type DocRow = { id: string; title: string; icon: string; cover: string; space_id: string; folder_id: string; is_starred: number; pinned: number; parent_id: string; tags: string; search_text: string; page_style: string; blocks: string; created_at: number; updated_at: number; deleted_at?: number };
-type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; pageStyle: Record<string, string>; blocks: any[]; createdAt: number; updatedAt: number };
+type Annotation = { id: string; kind: 'comment' | 'reaction'; quote: string; blockId?: string; text?: string; emoji?: string; createdAt: number };
+type DocRow = { id: string; title: string; icon: string; cover: string; space_id: string; folder_id: string; is_starred: number; pinned: number; parent_id: string; tags: string; search_text: string; page_style: string; annotations?: string; blocks: string; created_at: number; updated_at: number; deleted_at?: number };
+type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; pageStyle: Record<string, string>; annotations: Annotation[]; blocks: any[]; createdAt: number; updatedAt: number };
 
 function sanitizePageStyle(input: unknown): Record<string, string> {
   const out: Record<string, string> = {};
@@ -200,6 +202,36 @@ function sanitizePageStyle(input: unknown): Record<string, string> {
 }
 
 /** 把 Craft 模板自带的 theme-id 映射成可还原的页面样式（目前基于实测的 Reading List 主题）。 */
+function sanitizeAnnotations(input: unknown): Annotation[] {
+  if (!Array.isArray(input)) return [];
+  const out: Annotation[] = [];
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') continue;
+    const a = raw as Record<string, unknown>;
+    const kind = a.kind === 'reaction' ? 'reaction' : a.kind === 'comment' ? 'comment' : null;
+    if (!kind) continue;
+    const quote = typeof a.quote === 'string' ? a.quote.trim().slice(0, 400) : '';
+    if (!quote) continue;
+    const text = kind === 'comment' && typeof a.text === 'string' ? a.text.trim().slice(0, 2000) : '';
+    const emoji = kind === 'reaction' && typeof a.emoji === 'string' ? a.emoji.trim().slice(0, 16) : '';
+    if (kind === 'comment' && !text) continue;
+    if (kind === 'reaction' && !emoji) continue;
+    const id = typeof a.id === 'string' && a.id.trim() ? a.id.trim().slice(0, 80) : randomUUID();
+    const blockId = typeof a.blockId === 'string' ? a.blockId.trim().slice(0, 80) : '';
+    const createdAt = Number.isFinite(Number(a.createdAt)) ? Number(a.createdAt) : Date.now();
+    const item: Annotation = { id, kind, quote, createdAt };
+    if (blockId) item.blockId = blockId;
+    if (text) item.text = text;
+    if (emoji) item.emoji = emoji;
+    out.push(item);
+    if (out.length >= 300) break;
+  }
+  return out;
+}
+function parseAnnotations(s: string | null | undefined): Annotation[] {
+  try { return sanitizeAnnotations(JSON.parse(s || '[]')); } catch { return []; }
+}
+
 function applyTemplateTheme(ps: Record<string, string>): Record<string, string> {
   const theme = String(ps['theme-id'] || '');
   const out: Record<string, string> = { ...ps };
@@ -234,7 +266,7 @@ function rowToDoc(row: DocRow): Doc {
     spaceId: row.space_id || DEFAULT_SPACE_ID, folderId: row.folder_id || '', parentId: row.parent_id || '',
     deletedAt: row.deleted_at || 0,
     isStarred: Boolean(row.is_starred), pinned: Boolean(row.pinned), tags: parseTags(row.tags),
-    pageStyle: parsePageStyle(row.page_style), blocks, createdAt: row.created_at, updatedAt: row.updated_at,
+    pageStyle: parsePageStyle(row.page_style), annotations: parseAnnotations(row.annotations), blocks, createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }
 
@@ -261,7 +293,7 @@ function insertDoc(title: string, blocks: any[], icon = '', opts: DocOpts = {}):
   const pageStyle = sanitizePageStyle(opts.pageStyle || {});
   db.prepare('INSERT INTO documents (id, title, icon, cover, space_id, folder_id, parent_id, is_starred, pinned, tags, search_text, page_style, blocks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run(id, finalTitle, icon.slice(0, 24), opts.cover || '', spaceId, folderId, opts.parentId || '', opts.isStarred ? 1 : 0, opts.pinned ? 1 : 0, JSON.stringify(tags), search, JSON.stringify(pageStyle), JSON.stringify(finalBlocks), now, now);
-  return { id, title: finalTitle, icon: icon.slice(0, 24), cover: opts.cover || '', spaceId, folderId, parentId: opts.parentId || '', isStarred: Boolean(opts.isStarred), pinned: Boolean(opts.pinned), tags, pageStyle, blocks: finalBlocks, createdAt: now, updatedAt: now };
+  return { id, title: finalTitle, icon: icon.slice(0, 24), cover: opts.cover || '', spaceId, folderId, parentId: opts.parentId || '', isStarred: Boolean(opts.isStarred), pinned: Boolean(opts.pinned), tags, pageStyle, annotations: [], blocks: finalBlocks, createdAt: now, updatedAt: now };
 }
 
 function cwBlockInlineText(b: any): string {
@@ -726,6 +758,7 @@ async function main() {
     if (typeof body.pinned === 'boolean') { sets.push('pinned = ?'); values.push(body.pinned ? 1 : 0); }
     if (Array.isArray(body.tags)) { sets.push('tags = ?'); values.push(JSON.stringify(normalizeTags(body.tags))); }
     if (body.pageStyle !== undefined) { sets.push('page_style = ?'); values.push(JSON.stringify(sanitizePageStyle(body.pageStyle))); }
+    if (body.annotations !== undefined) { sets.push('annotations = ?'); values.push(JSON.stringify(sanitizeAnnotations(body.annotations))); }
     if (typeof body.spaceId === 'string' && spaceExists(body.spaceId)) { sets.push('space_id = ?'); values.push(body.spaceId); }
     if (typeof body.folderId === 'string' && (body.folderId === '' || folderExists(body.folderId))) { sets.push('folder_id = ?'); values.push(body.folderId); }
     if (Array.isArray(body.blocks)) { sets.push('blocks = ?'); values.push(JSON.stringify(body.blocks)); sets.push('search_text = ?'); values.push(blocksText(body.blocks).slice(0, 200000)); }

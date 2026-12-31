@@ -17,7 +17,9 @@ type DocMeta = {
   isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; createdAt: number; updatedAt: number; preview: string; snippet?: string;
   pageStyle?: Record<string, string>; previewBlocks?: any[];
 };
-type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; pageStyle?: Record<string, string>; blocks: any[]; createdAt: number; updatedAt: number };
+type Annotation = { id: string; kind: 'comment' | 'reaction'; quote: string; blockId?: string; text?: string; emoji?: string; createdAt: number };
+type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; pageStyle?: Record<string, string>; annotations?: Annotation[]; blocks: any[]; createdAt: number; updatedAt: number };
+type InspectorTab = 'insert' | 'format' | 'style' | 'info' | 'comments';
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function highlightMatch(text: string, query: string): ReactNode {
   const terms = Array.from(new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))).slice(0, 6).map(escapeRe);
@@ -60,6 +62,7 @@ const styleHeroBg = (id: string, pageBg: string, sheetBg: string): string => {
   if (id === 'mint') return 'linear-gradient(160deg, #cfe3da, #f2f7f4)';
   return `linear-gradient(160deg, ${pageBg}, ${sheetBg})`;
 };
+const REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🙏'];
 const DOC_COLORS = [{ label: '默认', value: '' }, { label: '白', value: '#ffffff' }, { label: '纸灰', value: '#efedf1' }, { label: '暖白', value: '#faf6ec' }, { label: '暖黄', value: '#f8eed5' }, { label: '浅蓝', value: '#eef3fa' }, { label: '浅绿', value: '#eef6f0' }, { label: '浅粉', value: '#fbf0f3' }, { label: '深灰', value: '#1f1f1f' }, { label: '墨黑', value: '#111111' }, { label: '深蓝', value: '#172133' }, { label: '深棕', value: '#241d18' }];
 const PAGE_BGS = [{ label: '默认', value: '' }, { label: '暖灰', value: '#e7e6ea' }, { label: '浅灰', value: '#f3f4f6' }, { label: '暖黄', value: '#f8eed5' }, { label: '浅蓝', value: '#eef5ff' }, { label: '浅绿', value: '#eefaf1' }, { label: '浅粉', value: '#fff0f5' }, { label: '深灰', value: '#2c2c2e' }, { label: '深黑', value: '#161616' }];
 const TEXT_COLORS = [{ label: '默认', value: '' }, { label: '深灰', value: '#2c2d30' }, { label: '黑', value: '#111111' }, { label: '灰', value: '#6e6e73' }, { label: '棕', value: '#775225' }, { label: '红', value: '#a23b2a' }, { label: '橙', value: '#b25e09' }, { label: '黄', value: '#8a6d00' }, { label: '绿', value: '#2e6b3f' }, { label: '蓝', value: '#1f5fa8' }, { label: '紫', value: '#5b3a9e' }, { label: '粉', value: '#a83a6e' }, { label: '浅灰', value: '#c7c7cc' }, { label: '白', value: '#f5f5f7' }];
@@ -331,7 +334,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [inspectorTab, setInspectorTab] = useState<'insert' | 'format' | 'style' | 'info'>('format');
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('format');
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [tableHover, setTableHover] = useState({ rows: 2, cols: 3 });
   const [blockLayout, setBlockLayout] = useState<'small' | 'mid' | 'large'>('mid');
@@ -346,7 +349,10 @@ export default function App() {
   const [shareOpen, setShareOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [styleColorMenu, setStyleColorMenu] = useState<string | null>(null);
-  const [selCapsule, setSelCapsule] = useState<{ quote: string; tableMerge?: boolean } | null>(null);
+  const [selCapsule, setSelCapsule] = useState<{ quote: string; blockId?: string; tableMerge?: boolean } | null>(null);
+  const [commentComposer, setCommentComposer] = useState<{ quote: string; blockId?: string } | null>(null);
+  const [commentText, setCommentText] = useState('');
+  const [reactionFor, setReactionFor] = useState<{ quote: string; blockId?: string } | null>(null);
   const [capsuleMoreOpen, setCapsuleMoreOpen] = useState(false);
   const [backlinks, setBacklinks] = useState<DocMeta[]>([]);
   const [loadingDoc, setLoadingDoc] = useState(false);
@@ -369,7 +375,7 @@ export default function App() {
     showToast(e?.message || '操作失败', 'err');
   }, [showToast]);
 
-  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); setVersionsOpen(false); setShowCalendar(false); }, []);
+  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setCommentComposer(null); setReactionFor(null); setCommentText(''); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); setVersionsOpen(false); setShowCalendar(false); }, []);
 
   const goHome = useCallback(() => { setTablePickerOpen(false); clearDoc(); syncDocRoute(null, 'push'); }, [clearDoc]);
 
@@ -461,10 +467,10 @@ export default function App() {
       setActiveBlockTextColor(block?.props?.textColor || 'default');
     } catch { /* selection is outside the editor */ }
   }, []);
-  const openInspector = useCallback((tab: 'insert' | 'format' | 'style' | 'info') => {
+  const openInspector = useCallback((tab: InspectorTab) => {
     setInspectorOpen(true); setInspectorTab(tab); setMenuOpen(false); setCoverMenuOpen(false);
   }, []);
-  const toggleInspector = useCallback((tab: 'insert' | 'format' | 'style' | 'info') => {
+  const toggleInspector = useCallback((tab: InspectorTab) => {
     setInspectorOpen((open) => { if (open && inspectorTab === tab) return false; return true; });
     setInspectorTab(tab); setMenuOpen(false); setCoverMenuOpen(false);
   }, [inspectorTab]);
@@ -681,6 +687,38 @@ export default function App() {
     catch (e) { handleError(e); }
   }, [handleError]);
 
+  const addAnnotation = (annotation: Omit<Annotation, 'id' | 'createdAt'>) => {
+    if (!doc) return;
+    const uuid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : 'a-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    const item: Annotation = { ...annotation, id: uuid, createdAt: Date.now() };
+    void patchDoc(doc.id, { annotations: [...(doc.annotations || []), item] });
+  };
+  const removeAnnotation = (id: string) => {
+    if (!doc) return;
+    void patchDoc(doc.id, { annotations: (doc.annotations || []).filter((a) => a.id !== id) });
+  };
+  const openCommentComposer = () => {
+    if (!selCapsule) return;
+    setCommentComposer({ quote: selCapsule.quote, blockId: selCapsule.blockId });
+    setCommentText(''); setReactionFor(null); setSelCapsule(null); setCapsuleMoreOpen(false);
+  };
+  const openReactionPicker = () => {
+    if (!selCapsule) return;
+    setReactionFor({ quote: selCapsule.quote, blockId: selCapsule.blockId });
+    setCommentComposer(null); setSelCapsule(null); setCapsuleMoreOpen(false);
+  };
+  const submitComment = () => {
+    const text = commentText.trim();
+    if (!commentComposer || !text) return;
+    addAnnotation({ kind: 'comment', quote: commentComposer.quote, blockId: commentComposer.blockId, text });
+    setCommentComposer(null); setCommentText(''); setInspectorOpen(true); setInspectorTab('comments');
+    showToast('已添加评论');
+  };
+  const addReaction = (emoji: string) => {
+    if (!reactionFor) return;
+    addAnnotation({ kind: 'reaction', quote: reactionFor.quote, blockId: reactionFor.blockId, emoji });
+    setReactionFor(null); showToast('已添加回应');
+  };
   const changeTitle = (value: string) => {
     if (!doc) return;
     setDoc((cur) => (cur ? { ...cur, title: value } : cur));
@@ -1128,7 +1166,8 @@ export default function App() {
       if (!el || !el.closest('.editor-host')) { setSelCapsule(null); setCapsuleMoreOpen(false); return; }
       let tableMerge = false;
       try { tableMerge = !!(editorRef.current as any)?.getExtension?.('table-behavior')?.getMergeDirection?.(); } catch { /* ignore */ }
-      setSelCapsule({ quote: text.slice(0, 200), tableMerge });
+      const blockId = el.closest('.bn-block-outer')?.getAttribute('data-id') || '';
+      setSelCapsule({ quote: text.slice(0, 200), blockId, tableMerge });
     };
     document.addEventListener('selectionchange', onSel);
     return () => document.removeEventListener('selectionchange', onSel);
@@ -1155,6 +1194,7 @@ export default function App() {
   const pageWidth = ps['page-width'] || 'regular';
   const spacing = ps['spacing'] || 'dynamic';
   const wordCount = doc ? countChars(doc.blocks || []) : 0;
+  const annotations = doc?.annotations || [];
   const showLoadingTemplates = templateOpen && templates.length === 0;
   const calendarNotes = new Map<string, DocMeta>();
   for (const m of docs) {
@@ -1273,6 +1313,7 @@ export default function App() {
                 {status === 'saving' ? '保存中…' : status === 'saved' ? '已保存' : status === 'error' ? '保存失败' : ''}
               </div>
               <div className='topbar-actions' onClick={(e) => e.stopPropagation()}>
+                <button className='round-btn comment-top-btn' title='查看评论与回应' aria-label='查看评论与回应' onClick={() => toggleInspector('comments')}><MessageSquarePlus size={17} />{annotations.length ? <span className='comment-count-badge'>{annotations.length}</span> : null}</button>
                 <button className='share-pill' title='共享' onClick={() => { setShareCopied(false); setShareOpen(true); }}><Users size={15} /> 共享</button>
                 <div className='tool-capsule' onMouseDown={(e) => e.preventDefault()}>
                   <button className='capsule-text' onClick={() => toggleInspector('format')}>格式</button>
@@ -1322,9 +1363,9 @@ export default function App() {
             {inspectorOpen ? (
               <div className='side-panel inspector-panel' onClick={(e) => e.stopPropagation()}>
                 <div className='inspector-tabs'>
-                  {(['insert', 'format', 'style', 'info'] as const).map((t) => (
+                  {(['insert', 'format', 'style', 'info', 'comments'] as const).map((t) => (
                     <button key={t} className={'inspector-tab' + (inspectorTab === t ? ' active' : '')} onClick={() => setInspectorTab(t)}>
-                      {t === 'insert' ? '插入' : t === 'format' ? '格式' : t === 'style' ? '样式' : '信息'}
+                      {t === 'insert' ? '插入' : t === 'format' ? '格式' : t === 'style' ? '样式' : t === 'info' ? '信息' : '批注' + (annotations.length ? ' ' + annotations.length : '')}
                     </button>
                   ))}
                   <button className='icon-btn inspector-close' title='关闭面板' onClick={() => setInspectorOpen(false)}><X size={15} /></button>
@@ -1479,6 +1520,26 @@ export default function App() {
                     <div className='panel-hint'>点击色块选择颜色；预设 / 字体 / 分隔线 / 宽页随文档保存。</div>
                   </div>
                 ) : null}
+                {inspectorTab === 'comments' ? (
+                  <div className='panel-body comments-tab'>
+                    <div className='panel-label'>评论与回应 · {annotations.length}</div>
+                    {annotations.length ? (
+                      <div className='annotation-list'>
+                        {[...annotations].reverse().map((a) => (
+                          <div key={a.id} className='annotation-row'>
+                            <div className='annotation-head'>
+                              {a.kind === 'reaction' ? <span className='annotation-emoji'>{a.emoji}</span> : <span className='annotation-kind'>评论</span>}
+                              <span className='annotation-time'>{new Date(a.createdAt).toLocaleString('zh-CN')}</span>
+                              <button type='button' className='annotation-delete' title='删除批注' aria-label='删除批注' onClick={() => removeAnnotation(a.id)}><X size={12} /></button>
+                            </div>
+                            <div className='annotation-quote'>“{a.quote}”</div>
+                            {a.text ? <div className='annotation-text'>{a.text}</div> : null}
+                          </div>
+                        ))}
+                      </div>
+                    ) : <div className='panel-hint'>选中文字后，从底部胶囊添加评论或表情回应。</div>}
+                  </div>
+                ) : null}
                 {inspectorTab === 'info' ? (
                   <div className='panel-body'>
                     <div className='info-tabs'>
@@ -1528,11 +1589,11 @@ export default function App() {
             {selCapsule ? (
               <>
                 <div className='sel-capsule' onMouseDown={(e) => e.preventDefault()}>
-                  <button title='添加回应' onClick={() => showToast('回应功能尚未实现')}><SmilePlus size={19} /></button>
-                  <button title='添加评论' onClick={() => showToast('评论功能尚未实现')}><MessageSquarePlus size={19} /></button>
+                  <button title='添加回应' onClick={openReactionPicker}><SmilePlus size={19} /></button>
+                  <button title='添加评论' onClick={openCommentComposer}><MessageSquarePlus size={19} /></button>
                   {selCapsule.tableMerge ? <button title='合并单元格' className='sel-table-merge' onClick={mergeSelectedTableCells}>合并</button> : null}
                   <span className='sel-divider' />
-                  <button title='打开助手' onClick={() => showToast('AI 助手尚未接入')}><span className='sel-arrow'><ArrowRight size={14} /></span></button>
+                  <button title='打开助手' onClick={() => showToast('AI 助手尚未接入：当前版本未配置模型服务')}><span className='sel-arrow'><ArrowRight size={14} /></span></button>
                   <span className='sel-divider' />
                   <button title='更多' onClick={() => setCapsuleMoreOpen((v) => !v)}><MoreHorizontal size={19} /></button>
                 </div>
@@ -1546,6 +1607,25 @@ export default function App() {
                   </div>
                 ) : null}
               </>
+            ) : null}
+            {commentComposer ? (
+              <div className='comment-composer' role='dialog' aria-label='添加评论'>
+                <div className='comment-composer-quote'>“{commentComposer.quote}”</div>
+                <textarea autoFocus rows={3} placeholder='写下评论…' aria-label='评论内容' value={commentText} onChange={(e) => setCommentText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setCommentComposer(null); setCommentText(''); } if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); submitComment(); } }} />
+                <div className='comment-composer-actions'>
+                  <button type='button' onClick={() => { setCommentComposer(null); setCommentText(''); }}>取消</button>
+                  <button type='button' className='comment-send' disabled={!commentText.trim()} onClick={submitComment}>发送</button>
+                </div>
+              </div>
+            ) : null}
+            {reactionFor ? (
+              <div className='reaction-picker' role='dialog' aria-label='添加回应'>
+                <div className='reaction-picker-head'>选择回应</div>
+                <div className='reaction-options'>
+                  {REACTIONS.map((emoji) => <button key={emoji} type='button' title={'回应 ' + emoji} onClick={() => addReaction(emoji)}>{emoji}</button>)}
+                </div>
+                <button type='button' className='reaction-cancel' onClick={() => setReactionFor(null)}>取消</button>
+              </div>
             ) : null}
             {shareOpen && doc ? (
               <div className='cw-share-backdrop' onClick={() => setShareOpen(false)}>
