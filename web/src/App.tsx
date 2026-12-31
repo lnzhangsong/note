@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { ChangeEvent, CSSProperties, FormEvent, ReactNode } from 'react';
 import { unzipSync } from 'fflate';
 import {
-  AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Bold, CalendarDays, Check, ChevronDown, ChevronRight, Code, Copy, Database, Download, ExternalLink, Feather, FilePlus, FileText, Folder, FolderOpen, FolderPlus, Hash, Image as ImageIcon, Inbox, IndentDecrease, IndentIncrease, Info, Italic,
+  AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Bold, Check, ChevronDown, ChevronRight, Code, Copy, Database, Download, ExternalLink, Feather, FilePlus, FileText, Folder, FolderOpen, FolderPlus, Hash, Image as ImageIcon, Inbox, IndentDecrease, IndentIncrease, Info, Italic,
   History, LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Monitor, Moon, MoreHorizontal, Palette, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Underline, Eraser, Upload, Users, Workflow, X,
 } from 'lucide-react';
 import { api, ApiError } from './api';
@@ -317,9 +317,7 @@ export default function App() {
   const [backupsOpen, setBackupsOpen] = useState(false);
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [backupsBusy, setBackupsBusy] = useState(false);
- const [showCalendar, setShowCalendar] = useState(false);
   const [editorReady, setEditorReady] = useState(false);
-  const [calMonth, setCalMonth] = useState(() => { const d = new Date(); return d.getFullYear() * 12 + d.getMonth(); });
   const [editorEpoch, setEditorEpoch] = useState(0);
   const skipEditorFlushRef = useRef(false);
   const [usingTemplateId, setUsingTemplateId] = useState<string | null>(null);
@@ -376,7 +374,7 @@ export default function App() {
     showToast(e?.message || '操作失败', 'err');
   }, [showToast]);
 
-  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setCommentComposer(null); setReactionFor(null); setCommentText(''); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); setVersionsOpen(false); setShowCalendar(false); }, []);
+  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setCommentComposer(null); setReactionFor(null); setCommentText(''); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); setVersionsOpen(false); }, []);
 
   const goHome = useCallback(() => { setTablePickerOpen(false); clearDoc(); syncDocRoute(null, 'push'); }, [clearDoc]);
 
@@ -674,7 +672,6 @@ export default function App() {
   const openFromList = (m: DocMeta) => {
     if (m.spaceId && m.spaceId !== spaceId) setSpaceId(m.spaceId);
     if (search.trim()) setSearch('');
-    setShowCalendar(false);
     void openDoc(m.id);
   };
 
@@ -842,22 +839,6 @@ export default function App() {
     } catch (err) { handleError(err); } finally { setBackupsBusy(false); }
   };
 
-  const openDailyNote = async (title: string) => {
-    try {
-      const existing = docs.find((m) => !m.parentId && m.title === title);
-      let id = existing?.id;
-      if (!id) {
-        const stamp = Date.now();
-        const created = await api<Doc>('/api/documents', { method: 'POST', body: { title, spaceId, folderId: '', blocks: [
-          { id: 'note-p-' + stamp, type: 'paragraph', props: {}, content: [], children: [] },
-        ] } });
-        id = created.id;
-        await refreshDocs();
-      }
-      setShowCalendar(false);
-      await openDoc(id);
-    } catch (e) { handleError(e); }
-  };
   const deleteForever = async (m: DocMeta) => {
     if (!window.confirm(`永久删除「${m.title || '未命名文档'}」？其子文档与版本历史将一并删除，无法恢复。`)) return;
     setTrashBusy(true);
@@ -1205,29 +1186,9 @@ export default function App() {
   const wordCount = doc ? countChars(doc.blocks || []) : 0;
   const annotations = doc?.annotations || [];
   const showLoadingTemplates = templateOpen && templates.length === 0;
-  const calendarNotes = new Map<string, DocMeta>();
-  for (const m of docs) {
-    const titleText = (m.title || '').trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(titleText)) calendarNotes.set(titleText, m);
-  }
-  const nowDate = new Date();
-  const pad2 = (n: number) => String(n).padStart(2, '0');
-  const todayKey = `${nowDate.getFullYear()}-${pad2(nowDate.getMonth() + 1)}-${pad2(nowDate.getDate())}`;
-  const calendarYear = Math.floor(calMonth / 12);
-  const calendarMonth = calMonth % 12;
-  const firstWeekday = (new Date(calendarYear, calendarMonth, 1).getDay() + 6) % 7;
-  const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
-  const calendarCells: { key: string; day: number; note?: DocMeta; inMonth: boolean; today: boolean }[] = [];
-  for (let i = 0; i < firstWeekday; i++) calendarCells.push({ key: 'blank-' + i, day: 0, inMonth: false, today: false });
-  for (let d = 1; d <= daysInMonth; d++) {
-    const key = `${calendarYear}-${pad2(calendarMonth + 1)}-${pad2(d)}`;
-    calendarCells.push({ key, day: d, inMonth: true, today: key === todayKey, note: calendarNotes.get(key) });
-  }
-  while (calendarCells.length % 7 !== 0) calendarCells.push({ key: 'tail-' + calendarCells.length, day: 0, inMonth: false, today: false });
   const subtitle = search.trim() ? (searching ? '正在搜索…' : `${filteredDocs.length} 条结果`) : `${filteredDocs.length} 篇文档`;
   const quickActions = [
     { key: 'new', label: '新建文档', hint: '创建一篇空白文档', icon: <FilePlus size={16} />, run: () => void createDoc() },
-    { key: 'calendar', label: '日历', hint: '查看日期笔记', icon: <CalendarDays size={16} />, run: () => { clearDoc(); setShowCalendar(true); } },
     { key: 'templates', label: '模板中心', hint: '从模板新建文档', icon: <LayoutTemplate size={16} />, run: () => void openTemplates() },
   ];
 
@@ -1256,8 +1217,7 @@ export default function App() {
 
         <div className='sb-nav'>
           <button className='sb-row sb-new' onClick={() => void createDoc()}><FilePlus size={16} /><span>新建文档</span></button>
-          <button className={'sb-row' + (viewFilter.kind === 'all' && !searchResults && !doc && !showCalendar ? ' active' : '')} onClick={() => { setViewFilter({ kind: 'all' }); setSearch(''); goHome(); }}><FileText size={16} /><span>所有文档</span></button>
-          <button className={'sb-row' + (showCalendar && !doc ? ' active' : '')} onClick={() => { clearDoc(); setShowCalendar(true); }}><CalendarDays size={16} /><span>日历</span></button>
+          <button className={'sb-row' + (viewFilter.kind === 'all' && !searchResults && !doc ? ' active' : '')} onClick={() => { setViewFilter({ kind: 'all' }); setSearch(''); goHome(); }}><FileText size={16} /><span>所有文档</span></button>
           <button className='sb-row' onClick={() => { setQuickQuery(''); setQuickResults([]); setQuickIndex(0); setQuickOpen(true); }}><Search size={16} /><span>快速打开</span><kbd className='sb-kbd'>⌘K</kbd></button>
         </div>
 
@@ -1664,32 +1624,6 @@ export default function App() {
             ) : null}
 
           </>
-        ) : showCalendar ? (
-          <div className='gallery-wrap calendar-wrap'>
-            <div className='gallery-head'>
-              <div className='gallery-head-left'>
-                <div>
-                  <h1 className='gallery-title'>日历</h1>
-                  <div className='gallery-sub'>{calendarYear} 年 {calendarMonth + 1} 月 · {calendarNotes.size} 篇日期笔记</div>
-                </div>
-              </div>
-              <div className='gallery-actions calendar-actions'>
-                <button className='pill-btn' title='上个月' onClick={() => setCalMonth((v) => v - 1)}><ArrowLeft size={15} /></button>
-                <button className='pill-btn' onClick={() => { const d = new Date(); setCalMonth(d.getFullYear() * 12 + d.getMonth()); }}>今天</button>
-                <button className='pill-btn' title='下个月' onClick={() => setCalMonth((v) => v + 1)}><ArrowRight size={15} /></button>
-              </div>
-            </div>
-            <div className='calendar-month-label'>{calendarYear} 年 {calendarMonth + 1} 月</div>
-            <div className='calendar-grid'>
-              {['一', '二', '三', '四', '五', '六', '日'].map((w) => <div key={w} className='cal-weekday'>{w}</div>)}
-              {calendarCells.map((c) => (c.inMonth ? (
-                <button key={c.key} className={'cal-cell' + (c.today ? ' today' : '') + (c.note ? ' has-note' : '')} data-date={c.key} title={c.note ? '打开 ' + c.key + ' 的笔记' : '创建 ' + c.key + ' 的笔记'} onClick={() => void openDailyNote(c.key)}>
-                  <span className='cal-day'>{c.day}</span>
-                  {c.note ? <span className='cal-note'><span className='cal-note-icon'>{c.note.icon || '📝'}</span><span className='cal-note-title'>{c.note.preview || '已创建'}</span></span> : <span className='cal-plus'>+</span>}
-                </button>
-              ) : <div key={c.key} className='cal-cell cal-blank' />))}
-            </div>
-          </div>
         ) : (
           <div className='gallery-wrap'>
             <div className='gallery-head'>

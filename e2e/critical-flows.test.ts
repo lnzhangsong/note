@@ -391,14 +391,14 @@ test('quick open searches with highlights and opens results via keyboard', async
   await page!.waitForSelector('.sidebar', { timeout: 10000 });
   await page!.waitForTimeout(300);
   const navLabels = await page!.evaluate(() => Array.from(document.querySelectorAll('.sidebar .sb-nav .sb-row')).map((b) => b.textContent || ''));
-  assert.ok(navLabels.some((l) => l.includes('日历')), 'calendar entry stays');
+  assert.ok(!navLabels.some((l) => l.includes('日历')), 'calendar entry removed');
   assert.ok(!navLabels.some((l) => l.includes('任务')), 'task entry removed');
   assert.ok(!navLabels.some((l) => l.includes('今日笔记')), 'today note entry removed');
   await page!.keyboard.press('Control+K');
   await page!.waitForSelector('.quick-panel', { timeout: 5000 });
   assert.ok(await page!.locator('.quick-section').count() > 0, 'empty query shows quick actions');
   const actionLabels = await page!.evaluate(() => Array.from(document.querySelectorAll('.quick-panel .quick-item-title')).map((b) => b.textContent || ''));
-  assert.ok(actionLabels.includes('日历'), 'calendar quick action stays');
+  assert.ok(!actionLabels.includes('日历'), 'calendar quick action removed');
   assert.ok(!actionLabels.includes('任务'), 'task quick action removed');
   assert.ok(!actionLabels.includes('今日笔记'), 'today note quick action removed');
   await page!.fill('.quick-panel input', 'quickopen');
@@ -479,45 +479,6 @@ test('HTML export downloads the rendered document and print mode hides app chrom
   assert.equal(display.topbar, 'none');
   await page!.emulateMedia({ media: 'screen' });
   assert.ok(await page!.locator('.panel-action:has-text("打印 / 导出 PDF")').count() > 0, 'print/PDF action should be available');
-});
-
-test('daily notes calendar highlights today and opens or creates dated notes', async () => {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const keyFor = (day: number) => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(day)}`;
-  const candidates = [1, 2, 3].filter((d) => d !== now.getDate());
-  const withNoteKey = keyFor(candidates[0]);
-  const emptyKey = keyFor(candidates[1]);
-  const existing = await createDoc(withNoteKey, [
-    { id: 'e2e-cal1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '日历笔记内容', styles: {} }], children: [] },
-  ]);
-  await page!.goto(base + '/');
-  await page!.waitForSelector('.sidebar', { timeout: 10000 });
-  await page!.click('.sidebar .sb-row:has-text("日历")');
-  await page!.waitForSelector('.calendar-grid', { timeout: 5000 });
-  assert.ok((await page!.locator('.cal-cell[data-date]').count()) >= 28, 'month grid should render all days');
-  const todayKey = keyFor(now.getDate());
-  assert.equal(await page!.locator('.cal-cell.today').getAttribute('data-date'), todayKey, 'today should be highlighted');
-  await page!.waitForSelector('.cal-cell[data-date="' + withNoteKey + '"].has-note', { timeout: 5000 });
-  assert.match(await page!.locator('.cal-cell[data-date="' + withNoteKey + '"]').getAttribute('title') || '', new RegExp(withNoteKey));
-  await page!.click('.cal-cell[data-date="' + withNoteKey + '"]');
-  await page!.waitForFunction((key) => document.querySelector('.doc-title-input')?.value === key, withNoteKey, { timeout: 10000 });
-  await page!.waitForFunction(() => document.querySelector('.editor-host')?.textContent?.includes('日历笔记内容'), undefined, { timeout: 10000 });
-  assert.ok((await page!.locator('.editor-host').count()) > 0 || existing.id.length > 0);
-
-  await page!.goto(base + '/');
-  await page!.waitForSelector('.sidebar', { timeout: 10000 });
-  await page!.click('.sidebar .sb-row:has-text("日历")');
-  await page!.waitForSelector('.calendar-grid', { timeout: 5000 });
-  const labelBefore = await page!.locator('.calendar-month-label').innerText();
-  await page!.click('button[title="上个月"]');
-  assert.notEqual(await page!.locator('.calendar-month-label').innerText(), labelBefore, 'previous month button should change the grid');
-  await page!.click('.pill-btn:has-text("今天")');
-  assert.equal(await page!.locator('.calendar-month-label').innerText(), labelBefore, 'today button should return to the current month');
-  await page!.click('.cal-cell[data-date="' + emptyKey + '"]');
-  await page!.waitForFunction((key) => document.querySelector('.doc-title-input')?.value === key, emptyKey, { timeout: 10000 });
-  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
-  assert.equal(await page!.locator('.bn-block-content[data-content-type="heading"]').count(), 0, 'new dated note should not include the removed task template');
 });
 
 test('gallery and document pages keep a stable layout while loading', async () => {
