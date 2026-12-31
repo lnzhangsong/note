@@ -1952,3 +1952,24 @@ test('popovers close with Escape or outside click and menus animate in', async (
   await page!.click('.editor-body');
   await page!.waitForSelector('.emoji-pop', { state: 'hidden', timeout: 2000 });
 });
+
+test('document topbar gains a frosted backdrop after scrolling', async () => {
+  const blocks: any[] = [];
+  for (let i = 0; i < 30; i++) blocks.push({ id: 'e2e-top-p' + i, type: 'paragraph', props: {}, content: [{ type: 'text', text: '顶栏滚动测试 ' + i + ' ' + '内容'.repeat(35), styles: {} }], children: [] });
+  const doc = await createDoc('E2E 顶栏背景', blocks);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(400);
+  assert.equal(await page!.locator('.doc-topbar.scrolled').count(), 0, 'topbar starts transparent');
+  await page!.evaluate(() => { const s = document.querySelector('.editor-scroll'); if (s) s.scrollTop = 260; });
+  await page!.waitForSelector('.doc-topbar.scrolled', { timeout: 3000 });
+  await page!.waitForTimeout(300);
+  const look = await page!.evaluate(() => { const bar = document.querySelector('.doc-topbar') as HTMLElement | null; const scroll = document.querySelector('.editor-scroll') as HTMLElement | null; if (!bar) return null; const cs = getComputedStyle(bar); return { bg: cs.backgroundColor, blur: cs.backdropFilter || (cs as any).webkitBackdropFilter || '', border: cs.borderBottomWidth, scrollPad: scroll ? getComputedStyle(scroll).scrollPaddingTop : '' }; });
+  assert.ok(look, 'topbar found');
+  assert.notEqual(look.bg, 'rgba(0, 0, 0, 0)', 'scrolled topbar has a background');
+  assert.match(look.blur, /blur/, 'scrolled topbar uses backdrop blur');
+  assert.notEqual(look.border, '0px', 'scrolled topbar has a soft divider');
+  assert.equal(look.scrollPad, '72px');
+  await page!.evaluate(() => { const s = document.querySelector('.editor-scroll'); if (s) s.scrollTop = 0; });
+  await page!.waitForSelector('.doc-topbar.scrolled', { state: 'detached', timeout: 2000 }).catch(() => {});
+});

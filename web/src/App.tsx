@@ -326,6 +326,7 @@ export default function App() {
   const [spaceMenuOpen, setSpaceMenuOpen] = useState(false);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [coverMenuOpen, setCoverMenuOpen] = useState(false);
+  const [topbarScrolled, setTopbarScrolled] = useState(false);
   const [tagInput, setTagInput] = useState('');
   const [doc, setDoc] = useState<Doc | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -612,6 +613,7 @@ export default function App() {
   }, [search, handleError]);
 
   const currentSpace = spaces.find((s) => s.id === spaceId) || null;
+  useEffect(() => { setTopbarScrolled(false); }, [doc?.id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1330,7 +1332,7 @@ export default function App() {
       <main className={'main' + (doc && inspectorOpen ? ' with-inspector' : '')}>
         {doc ? (
           <>
-            <header className={'topbar doc-topbar' + (doc.cover ? ' over-cover' : '')}>
+            <header className={'topbar doc-topbar' + (doc.cover ? ' over-cover' : '') + (topbarScrolled ? ' scrolled' : '')} style={{ '--cw-topbar-bg': pageBg, color: themePage ? '#e8e8e8' : undefined } as CSSProperties}>
               <div className='topbar-left'>
                 <button className='round-btn' title='返回文档列表' onClick={goHome}><ArrowLeft size={18} /></button>
                 <button className={'round-btn' + (inspectorOpen && inspectorTab === 'insert' ? ' active' : '')} title='插入' onClick={() => toggleInspector('insert')}><Plus size={18} /></button>
@@ -1360,7 +1362,7 @@ export default function App() {
               </div>
             </header>
 
-            <div className={'editor-scroll' + (doc.cover ? ' has-cover' : '') + (pageBgImg ? ' has-page-bg' : '') + ' spacing-' + spacing} style={doc.cover ? { ...coverStyle(doc.cover), backgroundAttachment: 'scroll' } : pageBgImg ? { backgroundImage: `url(${pageBgImg})`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: pageBg }}>
+            <div className={'editor-scroll' + (doc.cover ? ' has-cover' : '') + (pageBgImg ? ' has-page-bg' : '') + ' spacing-' + spacing} onScroll={(e) => { const next = (e.currentTarget as HTMLDivElement).scrollTop > 12; setTopbarScrolled((prev) => (prev === next ? prev : next)); }} style={doc.cover ? { ...coverStyle(doc.cover), backgroundAttachment: 'scroll' } : pageBgImg ? { backgroundImage: `url(${pageBgImg})`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: pageBg }}>
               <div className='doc-sheet' style={{ background: sheetBg, maxWidth: pageWidth === 'wide' ? 1120 : 800 }}>
               <div className={'doc-page sep-' + sepStyle + (doc.icon ? '' : ' no-icon') + (themePage ? ' theme-page' : ' page-custom')} style={{ ...(pageFont ? { fontFamily: pageFont } : {}), ...({ '--doc-font': pageFont || 'inherit' } as CSSProperties), color: textColor, maxWidth: pageWidth === 'wide' ? 1120 : 800 }}>
                 <div className='doc-title-block' onClick={(e) => e.stopPropagation()}>

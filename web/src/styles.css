@@ -1422,3 +1422,11 @@ html, body { touch-action: pan-x pan-y; }
 @media (prefers-reduced-motion: reduce) {
   *:not(.spin), *:not(.spin)::before, *:not(.spin)::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }
+
+/* Scrolled document topbar: frosted page-colored backdrop so content never shows through controls */
+.doc-topbar { transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, backdrop-filter .18s ease; }
+.doc-topbar.scrolled { background: color-mix(in srgb, var(--cw-topbar-bg, #f3f1ed) 86%, transparent); backdrop-filter: blur(16px) saturate(1.35); border-bottom: 1px solid color-mix(in srgb, currentColor 9%, transparent); box-shadow: 0 6px 20px -14px rgba(0, 0, 0, .25); }
+.doc-topbar.scrolled .parent-back-btn { color: inherit; background: color-mix(in srgb, currentColor 9%, transparent); }
+.doc-topbar.scrolled .parent-back-btn:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
+.doc-topbar.scrolled .breadcrumb { color: inherit; opacity: .75; }
+.editor-scroll { scroll-padding-top: 72px; }
