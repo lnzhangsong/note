@@ -494,6 +494,18 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 .cal-cell:hover { background: rgba(0, 0, 0, .04); border-color: rgba(0, 0, 0, .14); }
 
 /* Image lightbox */
+
+/* Code block hover actions */
+.cw-code-toolbar { position: fixed; z-index: 240; }
+.cw-code-more { width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(127, 127, 127, .22); border-radius: 7px; background: var(--panel); color: var(--muted); box-shadow: 0 2px 8px rgba(0, 0, 0, .08); cursor: pointer; }
+.cw-code-more:hover { color: var(--text); }
+.cw-code-menu { position: fixed; z-index: 241; width: 200px; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+.cw-code-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; border: none; background: transparent; color: var(--text); font-size: 12.5px; padding: 7px 8px; border-radius: 8px; text-align: left; cursor: pointer; }
+.cw-code-menu-item:hover { background: rgba(127, 127, 127, .12); }
+.cw-code-lang { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px; font-size: 12.5px; color: var(--muted); }
+.cw-code-lang select { flex: 1; max-width: 118px; border: none; background: transparent; color: var(--text); font-size: 12.5px; outline: none; text-align: right; cursor: pointer; }
+.cw-code-lang select option { background: #fff; color: #1d1d1f; }
+html[data-theme='dark'] .cw-code-lang select option { background: #2a2a2e; color: #e7e7e9; }
 .cw-lightbox { position: fixed; inset: 0; z-index: 500; display: flex; align-items: center; justify-content: center; padding: 48px; background: rgba(0, 0, 0, .82); backdrop-filter: blur(8px); cursor: zoom-out; }
 .cw-lightbox img { max-width: min(94vw, 1400px); max-height: 88vh; object-fit: contain; border-radius: 8px; box-shadow: 0 24px 80px rgba(0, 0, 0, .5); background: #111; cursor: default; }
 .cw-lightbox-close { position: absolute; top: 18px; right: 20px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .2); background: rgba(0, 0, 0, .35); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }

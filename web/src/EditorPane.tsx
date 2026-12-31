@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { DefaultReactSuggestionItem } from '@blocknote/react';
 import { useCreateBlockNote, SuggestionMenuController } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import { defaultToggledState } from '@blocknote/core';
 import { zh } from '@blocknote/core/locales';
-import { Check, Copy, ExternalLink, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, MoreHorizontal, X } from 'lucide-react';
 import { api } from './api';
 import { editorSchema, editorExtensions, DocNavContext } from './editor/schema';
 import { observeRichLayout } from './editor/richLayout';
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+const CODE_LANGS: [string, string][] = [['text', 'Plain Text'], ['javascript', 'JavaScript'], ['typescript', 'TypeScript'], ['jsx', 'JSX'], ['tsx', 'TSX'], ['json', 'JSON'], ['bash', 'Bash'], ['python', 'Python'], ['css', 'CSS'], ['html', 'HTML'], ['markdown', 'Markdown'], ['sql', 'SQL'], ['go', 'Go'], ['rust', 'Rust'], ['yaml', 'YAML'], ['java', 'Java'], ['c', 'C'], ['cpp', 'C++'], ['php', 'PHP'], ['ruby', 'Ruby'], ['swift', 'Swift'], ['diff', 'Diff'], ['xml', 'XML'], ['toml', 'TOML']];
 
 export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, mentionDocs, skipUnmountSaveRef }: {
   docId: string; blocks: any[]; saveBlocks: (id: string, blocks: any[]) => Promise<void>; onReady: (editor: any) => void; onStatus: (s: SaveState) => void; onOpenDoc: (id: string) => void; mentionDocs: { id: string; title: string; icon: string }[]; skipUnmountSaveRef?: { current: boolean };
@@ -36,6 +38,10 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [linkDraft, setLinkDraft] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
   const [lightbox, setLightbox] = useState<{ src: string; alt: string; caption: string } | null>(null);
+  const [codeTip, setCodeTip] = useState<{ blockId: string; top: number; left: number; language: string; text: string } | null>(null);
+  const [codeMenuOpen, setCodeMenuOpen] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
+  const codeHideTimer = useRef<number | null>(null);
  const hostRef = useRef<HTMLDivElement>(null);
   const [revealed, setRevealed] = useState(false);
   useEffect(() => {
@@ -45,6 +51,24 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
     return () => document.removeEventListener('keydown', onKey);
   }, [lightbox]);
   useEffect(() => {
+    if (!codeTip) return;
+    const onDown = (ev: MouseEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest?.('.cw-code-toolbar, .cw-code-menu')) return;
+      setCodeMenuOpen(false); setCodeTip(null);
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      if (codeMenuOpen) setCodeMenuOpen(false); else setCodeTip(null);
+    };
+    const onScroll = () => { setCodeMenuOpen(false); setCodeTip(null); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onScroll, true); };
+  }, [codeTip, codeMenuOpen]);
+  useEffect(() => () => { if (codeHideTimer.current !== null) window.clearTimeout(codeHideTimer.current); }, []);
+  useEffect(() => {
     if (!linkMenu) return;
     const onDown = (ev: MouseEvent) => { if (!(ev.target as HTMLElement)?.closest?.('.cw-link-menu')) setLinkMenu(null); };
     const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setLinkMenu(null); };
@@ -53,7 +77,6 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
     window.addEventListener('scroll', onScroll, true);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onScroll, true); };
   }, [linkMenu]);
- useEffect(() => { onReady(editor); return () => onReady(null); }, [editor, onReady]);
   useEffect(() => {
     setRevealed(false);
     onReady(editor);
@@ -190,9 +213,53 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
       },
     }));
   };
+  const cancelCodeHide = () => { if (codeHideTimer.current !== null) { window.clearTimeout(codeHideTimer.current); codeHideTimer.current = null; } };
+  const scheduleCodeHide = () => { cancelCodeHide(); codeHideTimer.current = window.setTimeout(() => { setCodeMenuOpen(false); setCodeTip(null); }, 260); };
+  const onEditorMouseMove = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const content = (e.target as HTMLElement).closest?.('.bn-block-content[data-content-type="codeBlock"]') as HTMLElement | null;
+    if (!content) return;
+    const outer = content.closest('.bn-block-outer') as HTMLElement | null;
+    const blockId = outer?.getAttribute('data-id') || '';
+    if (!blockId) return;
+    const rect = content.getBoundingClientRect();
+    const top = rect.top + 8;
+    const left = rect.right - 34;
+    let language = 'text'; let text = '';
+    try {
+      const block = (editor as any).getBlock?.(blockId);
+      language = String(block?.props?.language || 'text');
+      text = (block?.content || []).map((part: any) => part?.text || '').join('');
+    } catch { /* ignore */ }
+    if (!text) text = content.querySelector('code')?.textContent || '';
+    cancelCodeHide();
+    setCodeTip((prev) => (prev && prev.blockId === blockId && Math.abs(prev.top - top) < 2 && Math.abs(prev.left - left) < 2 && prev.language === language) ? prev : { blockId, top, left, language, text });
+  };
+  const copyCode = async () => {
+    if (!codeTip) return;
+    const text = codeTip.text || '';
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch { /* fallback */ }
+    if (!ok) {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = text; textarea.style.position = 'fixed'; textarea.style.opacity = '0';
+        document.body.appendChild(textarea); textarea.select();
+        ok = document.execCommand('copy'); textarea.remove();
+      } catch { /* ignore */ }
+    }
+    if (ok) { setCodeCopied(true); window.setTimeout(() => setCodeCopied(false), 1200); }
+  };
+  const changeCodeLanguage = (language: string) => {
+    if (!codeTip) return;
+    try {
+      const block = (editor as any).getBlock?.(codeTip.blockId);
+      if (block) (editor as any).updateBlock(block, { props: { ...block.props, language } });
+      setCodeTip((prev) => (prev ? { ...prev, language } : prev));
+    } catch { /* ignore */ }
+  };
   return (
     <DocNavContext.Provider value={navValue}>
-      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onClick={(e) => {
+      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onMouseMove={onEditorMouseMove} onMouseLeave={scheduleCodeHide} onClick={(e) => {
         const img = (e.target as HTMLElement).closest?.('img.bn-visual-media') as HTMLImageElement | null;
         if (!img) return;
         let caption = '';
@@ -229,6 +296,20 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
           <button className='cw-lightbox-close' title='关闭' onClick={(e) => { e.stopPropagation(); setLightbox(null); }}><X size={20} /></button>
           <img src={lightbox.src} alt={lightbox.alt} onClick={(e) => e.stopPropagation()} />
           {lightbox.caption ? <div className='cw-lightbox-caption'>{lightbox.caption}</div> : null}
+        </div>
+      ) : null}
+      {codeTip ? (
+        <div className='cw-code-toolbar' style={{ top: codeTip.top, left: codeTip.left }} onMouseEnter={cancelCodeHide} onMouseLeave={scheduleCodeHide}>
+          <button className='cw-code-more' title='代码块操作' onMouseDown={(e) => e.preventDefault()} onClick={() => setCodeMenuOpen((v) => !v)}><MoreHorizontal size={16} /></button>
+        </div>
+      ) : null}
+      {codeTip && codeMenuOpen ? (
+        <div className='cw-code-menu' style={{ top: codeTip.top + 32, left: Math.max(8, codeTip.left - 150) }} onMouseEnter={cancelCodeHide} onMouseLeave={scheduleCodeHide}>
+          <button className='cw-code-menu-item' onClick={() => void copyCode()}>{codeCopied ? <Check size={14} /> : <Copy size={14} />} {codeCopied ? '已复制代码' : '复制代码'}</button>
+          <label className='cw-code-lang'><span>语言</span><select value={codeTip.language} onChange={(e) => changeCodeLanguage(e.target.value)}>
+            {CODE_LANGS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {!CODE_LANGS.some(([value]) => value === codeTip.language) ? <option value={codeTip.language}>{codeTip.language || 'text'}</option> : null}
+          </select></label>
         </div>
       ) : null}
     </DocNavContext.Provider>

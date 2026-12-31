@@ -612,3 +612,30 @@ test('image blocks open a lightbox with caption and close on Escape', async () =
   await page!.click('.cw-lightbox', { position: { x: 10, y: 10 } });
   await page!.waitForSelector('.cw-lightbox', { state: 'hidden', timeout: 3000 });
 });
+
+test('code blocks expose copy and language actions on hover', async () => {
+  const code = 'const answer = 42;';
+  const doc = await createDoc('E2E 代码块菜单页', [
+    { id: 'e2e-cb1', type: 'codeBlock', props: { language: 'javascript' }, content: [{ type: 'text', text: code, styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="codeBlock"]', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  await page!.hover('.editor-host .bn-block-content[data-content-type="codeBlock"]');
+  await page!.waitForSelector('.cw-code-toolbar', { timeout: 3000 });
+  await page!.click('.cw-code-more');
+  await page!.waitForSelector('.cw-code-menu', { timeout: 3000 });
+  await context!.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {});
+  await page!.click('.cw-code-menu-item');
+  const clip = await page!.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+  assert.equal(clip, code);
+  assert.match(await page!.locator('.cw-code-menu-item').innerText(), /已复制代码/);
+  await page!.selectOption('.cw-code-lang select', 'python');
+  await page!.waitForFunction(() => document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]')?.getAttribute('data-language') === 'python', undefined, { timeout: 3000 });
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const block = saved.blocks.find((b: any) => b.id === 'e2e-cb1');
+  assert.equal(block.props.language, 'python');
+  await page!.keyboard.press('Escape');
+  await page!.waitForSelector('.cw-code-menu', { state: 'hidden', timeout: 3000 });
+});
