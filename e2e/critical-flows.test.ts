@@ -1551,3 +1551,43 @@ test('selection comments and reactions persist on the document', async () => {
   assert.equal(saved.annotations.length, 1);
   assert.equal(saved.annotations[0].kind, 'comment');
 });
+
+test('table cells support background colors and header toggles', async () => {
+  const doc = await createDoc('E2E 表格样式', [
+    { id: 'e2e-tstyle1', type: 'table', content: { type: 'tableContent', rows: [{ cells: ['A', 'B'] }, { cells: ['C', 'D'] }] }, children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host table', { timeout: 10000 });
+  await page!.locator('.editor-host table').scrollIntoViewIfNeeded();
+  await page!.waitForTimeout(300);
+  const firstCell = page!.locator('.editor-host table td, .editor-host table th').first();
+  await firstCell.click({ button: 'right' });
+  await page!.waitForSelector('.cw-table-ctx', { timeout: 3000 });
+  await page!.locator('.cw-table-ctx button:has-text("单元格样式…")').click();
+  await page!.waitForSelector('.cw-table-ctx-style', { timeout: 2000 });
+  await page!.locator('.cw-table-ctx-style button[aria-label="背景色：黄色"]').click();
+  await page!.waitForTimeout(200);
+  assert.equal(await page!.locator('.editor-host table td, .editor-host table th').first().getAttribute('data-background-color'), 'yellow');
+  await page!.locator('.cw-table-ctx-style .cw-crop-option:has-text("整行")').click();
+  await page!.locator('.cw-table-ctx-style button[aria-label="背景色：蓝色"]').click();
+  await page!.waitForTimeout(250);
+  const rowColors = await page!.locator('.editor-host table tr').first().locator('td,th').evaluateAll((els) => els.map((el) => el.getAttribute('data-background-color')));
+  assert.deepEqual(rowColors, ['blue', 'blue']);
+  await page!.locator('.cw-table-ctx-style .cw-crop-option:has-text("单元格")').click();
+  await page!.locator('.cw-table-ctx-style button:has-text("设为行表头")').click();
+  await page!.waitForTimeout(300);
+  assert.ok(await page!.locator('.editor-host table th').count() >= 2, 'header row should render th cells');
+  assert.ok((await page!.locator('.cw-table-ctx-style').innerText()).includes('取消行表头'));
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const tableBlock = saved.blocks.find((b: any) => b.id === 'e2e-tstyle1');
+  const tableJson = JSON.stringify(tableBlock?.content || {});
+  assert.match(tableJson, /"backgroundColor":"blue"/);
+  assert.match(tableJson, /"headerRows":1/);
+  await page!.keyboard.press('Escape');
+  await page!.reload();
+  await page!.waitForSelector('.editor-host table', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  assert.equal(await page!.locator('.editor-host table td, .editor-host table th').first().getAttribute('data-background-color'), 'blue');
+  assert.ok(await page!.locator('.editor-host table th').count() >= 2, 'header row persists after reload');
+});

@@ -17,6 +17,18 @@ export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 type LightboxItem = { blockId: string; src: string; alt: string; caption: string };
 type LightboxState = { items: LightboxItem[]; index: number; zoomed: boolean };
+const TABLE_CELL_COLORS = [
+  { value: 'default', label: '默认', hex: 'linear-gradient(135deg, transparent 43%, #c7c7cc 43%, #c7c7cc 57%, transparent 57%)' },
+  { value: 'gray', label: '灰色', hex: '#ebeced' },
+  { value: 'brown', label: '棕色', hex: '#e9e5e3' },
+  { value: 'red', label: '红色', hex: '#fbe4e4' },
+  { value: 'orange', label: '橙色', hex: '#f6e9d9' },
+  { value: 'yellow', label: '黄色', hex: '#fbf3db' },
+  { value: 'green', label: '绿色', hex: '#ddedea' },
+  { value: 'blue', label: '蓝色', hex: '#ddebf1' },
+  { value: 'purple', label: '紫色', hex: '#eae4f2' },
+  { value: 'pink', label: '粉色', hex: '#f4dfeb' },
+];
 
 export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, mentionDocs, skipUnmountSaveRef }: {
   docId: string; blocks: any[]; saveBlocks: (id: string, blocks: any[]) => Promise<void>; onReady: (editor: any) => void; onStatus: (s: SaveState) => void; onOpenDoc: (id: string) => void; mentionDocs: { id: string; title: string; icon: string }[]; skipUnmountSaveRef?: { current: boolean };
@@ -27,6 +39,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
     extensions: editorExtensions as any,
     initialContent: blocks as any,
     dictionary: zh as any,
+    tables: { splitCells: true, cellBackgroundColor: true, headers: true },
     links: {
       // BlockNote's default handler calls window.open for every link; handle it ourselves so
       // external links only open the action menu and internal page links navigate in-app.
@@ -50,6 +63,8 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [codeFullscreen, setCodeFullscreen] = useState<{ label: string; html: string; text: string } | null>(null);
   const [linkedRect, setLinkedRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const [cellMenu, setCellMenu] = useState<{ x: number; y: number; blockId: string; rowIndex: number; columnIndex: number; canSplit: boolean } | null>(null);
+  const [cellMenuMode, setCellMenuMode] = useState<'root' | 'style'>('root');
+  const [cellColorAxis, setCellColorAxis] = useState<'cell' | 'row' | 'column'>('cell');
   const [blockMenu, setBlockMenu] = useState<{ x: number; y: number; blockId: string } | null>(null);
   const [blockHover, setBlockHover] = useState<{ blockId: string; x: number; y: number } | null>(null);
   const [blockCopyTip, setBlockCopyTip] = useState<'text' | 'link' | 'block' | null>(null);
@@ -614,6 +629,24 @@ const hostRef = useRef<HTMLDivElement>(null);
     } catch { /* ignore */ }
     setCellMenu(null);
   };
+  const runTableCellColor = (color: string) => {
+    if (!cellMenu) return;
+    try {
+      const ext = (editor as any).getExtension?.('table-behavior');
+      ext?.setHandleColor?.({ id: cellMenu.blockId, targetCell: { row: cellMenu.rowIndex, col: cellMenu.columnIndex }, axis: cellColorAxis, attribute: 'backgroundColor', color });
+    } catch { /* ignore */ }
+    setCellMenu((prev) => (prev ? { ...prev } : prev));
+  };
+  const toggleTableCellHeader = (axis: 'row' | 'column') => {
+    if (!cellMenu) return;
+    try {
+      const ext = (editor as any).getExtension?.('table-behavior');
+      const target = { id: cellMenu.blockId, targetCell: { row: cellMenu.rowIndex, col: cellMenu.columnIndex }, axis };
+      const enabled = !Boolean(ext?.getHeaderAtHandle?.(target));
+      ext?.setHeaderAtHandle?.({ ...target, enabled });
+    } catch { /* ignore */ }
+    setCellMenu((prev) => (prev ? { ...prev } : prev));
+  };
   const onEditorContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     const cell = target.closest?.('td, th') as HTMLTableCellElement | null;
@@ -628,6 +661,8 @@ const hostRef = useRef<HTMLDivElement>(null);
       let canSplit = false;
       try { const ext = (editor as any).getExtension?.('table-behavior'); canSplit = !!ext?.canSplitCell?.({ id: blockId, targetCell: { row: row.rowIndex, col: columnIndex } }); } catch { /* ignore */ }
       setBlockMenu(null);
+      setCellMenuMode('root');
+      setCellColorAxis('cell');
       setCellMenu({ x: Math.min(window.innerWidth - 200, e.clientX), y: Math.min(window.innerHeight - 240, e.clientY), blockId, rowIndex: row.rowIndex, columnIndex, canSplit });
       return;
     }
@@ -765,6 +800,18 @@ const hostRef = useRef<HTMLDivElement>(null);
     const img = (e.target as HTMLElement).closest?.('img.bn-visual-media');
     if (img && img.closest('.bn-block-outer[data-cw-image-row]')) e.stopPropagation();
   };
+  const cellTarget = cellMenu ? { id: cellMenu.blockId, targetCell: { row: cellMenu.rowIndex, col: cellMenu.columnIndex } } : null;
+  let activeCellBg = 'default';
+  let activeRowHeader = false;
+  let activeColHeader = false;
+  if (cellTarget) {
+    try {
+      const ext = (editor as any).getExtension?.('table-behavior');
+      activeCellBg = String(ext?.getHandleColors?.({ ...cellTarget, axis: cellColorAxis })?.backgroundColor || 'default');
+      activeRowHeader = Boolean(ext?.getHeaderAtHandle?.({ ...cellTarget, axis: 'row' }));
+      activeColHeader = Boolean(ext?.getHeaderAtHandle?.({ ...cellTarget, axis: 'column' }));
+    } catch { /* ignore */ }
+  }
   return (
     <DocNavContext.Provider value={navValue}>
       <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onMouseMove={onEditorMouseMove} onMouseLeave={onEditorMouseLeave} onMouseDownCapture={onEditorMouseDownCapture} onContextMenu={onEditorContextMenu} onDragStartCapture={onEditorDragStartCapture} onDragOverCapture={onEditorDragOverCapture} onDropCapture={onEditorDropCapture} onDragEnd={onEditorDragEnd} onDoubleClick={(e) => {
@@ -819,20 +866,48 @@ const hostRef = useRef<HTMLDivElement>(null);
         </div>
       ) : null}
       {cellMenu ? (
-        <div className='cw-table-ctx' style={{ left: cellMenu.x, top: cellMenu.y }} onMouseDown={(e) => e.stopPropagation()}>
-          <button className='cw-code-menu-item' onClick={() => runTableCellCommand('row-before')}>在上方插入行</button>
-          <button className='cw-code-menu-item' onClick={() => runTableCellCommand('row-after')}>在下方插入行</button>
-          <button className='cw-code-menu-item' onClick={() => runTableCellCommand('row-delete')}>删除行</button>
-          <div className='cw-code-menu-sep' />
-          <button className='cw-code-menu-item' onClick={() => runTableCellCommand('col-before')}>在左侧插入列</button>
-          <button className='cw-code-menu-item' onClick={() => runTableCellCommand('col-after')}>在右侧插入列</button>
-          <button className='cw-code-menu-item' onClick={() => runTableCellCommand('col-delete')}>删除列</button>
-          {cellMenu.canSplit ? (
+        <div className={'cw-table-ctx' + (cellMenuMode === 'style' ? ' cw-table-ctx-style' : '')} style={{ left: cellMenu.x, top: cellMenu.y }} onMouseDown={(e) => e.stopPropagation()}>
+          {cellMenuMode === 'style' ? (
             <>
+              <div className='cw-block-ctx-title'>单元格样式</div>
+              <div className='cw-crop-label'>背景颜色</div>
+              <div className='cw-table-axis'>
+                {[['cell', '单元格'], ['row', '整行'], ['column', '整列']].map(([value, label]) => (
+                  <button key={value} type='button' className={'cw-crop-option' + (cellColorAxis === value ? ' cw-crop-option-active' : '')} onClick={() => setCellColorAxis(value as 'cell' | 'row' | 'column')}>{label}</button>
+                ))}
+              </div>
+              <div className='cw-table-color-grid'>
+                {TABLE_CELL_COLORS.map((c) => (
+                  <button key={c.value} type='button' className={'cw-table-color-option' + (activeCellBg === c.value ? ' active' : '')} title={'背景色：' + c.label} aria-label={'背景色：' + c.label} onClick={() => runTableCellColor(c.value)}>
+                    <span className='cw-table-color-dot' style={{ background: c.hex }} />
+                  </button>
+                ))}
+              </div>
               <div className='cw-code-menu-sep' />
-              <button className='cw-code-menu-item' onClick={() => runTableCellCommand('split')}>拆分单元格</button>
+              <button className='cw-code-menu-item' onClick={() => toggleTableCellHeader('row')}>{activeRowHeader ? '取消行表头' : '设为行表头'}</button>
+              <button className='cw-code-menu-item' onClick={() => toggleTableCellHeader('column')}>{activeColHeader ? '取消列表头' : '设为列表头'}</button>
+              <div className='cw-code-menu-sep' />
+              <button className='cw-code-menu-item' onClick={() => setCellMenuMode('root')}>返回</button>
             </>
-          ) : null}
+          ) : (
+            <>
+              <button className='cw-code-menu-item' onClick={() => runTableCellCommand('row-before')}>在上方插入行</button>
+              <button className='cw-code-menu-item' onClick={() => runTableCellCommand('row-after')}>在下方插入行</button>
+              <button className='cw-code-menu-item' onClick={() => runTableCellCommand('row-delete')}>删除行</button>
+              <div className='cw-code-menu-sep' />
+              <button className='cw-code-menu-item' onClick={() => runTableCellCommand('col-before')}>在左侧插入列</button>
+              <button className='cw-code-menu-item' onClick={() => runTableCellCommand('col-after')}>在右侧插入列</button>
+              <button className='cw-code-menu-item' onClick={() => runTableCellCommand('col-delete')}>删除列</button>
+              {cellMenu.canSplit ? (
+                <>
+                  <div className='cw-code-menu-sep' />
+                  <button className='cw-code-menu-item' onClick={() => runTableCellCommand('split')}>拆分单元格</button>
+                </>
+              ) : null}
+              <div className='cw-code-menu-sep' />
+              <button className='cw-code-menu-item' onClick={() => setCellMenuMode('style')}>单元格样式…</button>
+            </>
+          )}
         </div>
       ) : null}
       {blockMenu ? (
