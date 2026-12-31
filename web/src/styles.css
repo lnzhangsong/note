@@ -498,6 +498,12 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 /* Lightbox caption / alt editing */
 .cw-lightbox-panel img { max-height: 74vh; }
 
+/* Per-block code block theme overrides */
+html[data-theme='dark'] .editor-host .bn-block-outer[data-cw-code-theme='light'] .bn-block-content[data-content-type='codeBlock'] { background: #f6f5f3 !important; color: #24292e !important; }
+html[data-theme='dark'] .editor-host .bn-block-outer[data-cw-code-theme='light'] .bn-block-content[data-content-type='codeBlock'] .shiki { color: var(--shiki-light) !important; }
+html[data-theme='light'] .editor-host .bn-block-outer[data-cw-code-theme='dark'] .bn-block-content[data-content-type='codeBlock'] { background: #141414 !important; color: #e6e6e6 !important; }
+html[data-theme='light'] .editor-host .bn-block-outer[data-cw-code-theme='dark'] .bn-block-content[data-content-type='codeBlock'] .shiki { color: var(--shiki-dark) !important; }
+
 /* Image group drag sorting */
 .editor-host .bn-block-outer[data-cw-image-row] img.bn-visual-media { cursor: grab; }
 .editor-host .bn-block-outer[data-cw-image-row] img.bn-visual-media:active { cursor: grabbing; }

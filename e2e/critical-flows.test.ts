@@ -657,7 +657,7 @@ test('code blocks expose copy and language actions on hover', async () => {
   const clip = await page!.evaluate(() => navigator.clipboard.readText()).catch(() => '');
   assert.equal(clip, code);
   assert.match(await page!.locator('.cw-code-menu-item:has-text("已复制代码")').innerText(), /已复制代码/);
-  await page!.selectOption('.cw-code-lang select', 'python');
+  await page!.selectOption('.cw-code-language-select', 'python');
   await page!.waitForFunction(() => document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]')?.getAttribute('data-language') === 'python', undefined, { timeout: 3000 });
   await page!.waitForTimeout(1400);
   const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
@@ -933,4 +933,39 @@ test('image groups keep aspect ratios in a justified row', async () => {
   const total = widths.reduce((a, b) => a + b, 0) + 8 * (widths.length - 1);
   assert.ok(Math.abs(total - layout.groupWidth) < 5, 'row fills available width: ' + total + ' vs ' + layout.groupWidth);
   await page!.keyboard.press('Escape');
+});
+
+test('code blocks can override the theme per block and persist it', async () => {
+  const doc = await createDoc('E2E 代码块主题', [
+    { id: 'e2e-ct1', type: 'codeBlock', props: { language: 'javascript' }, content: [{ type: 'text', text: 'const answer = 42;', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="codeBlock"]', { timeout: 10000 });
+  await page!.waitForSelector('.cw-code-linenos', { timeout: 5000 }).catch(() => {});
+  await page!.waitForTimeout(500);
+  await page!.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  const before = await page!.evaluate(() => { const c = document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]')!; const kw = Array.from(c.querySelectorAll('code span')).find((s) => s.textContent === 'const')!; return { bg: getComputedStyle(c).backgroundColor, color: getComputedStyle(kw).color }; });
+  await page!.hover('.editor-host .bn-block-content[data-content-type="codeBlock"]');
+  await page!.waitForSelector('.cw-code-toolbar', { timeout: 3000 });
+  await page!.click('.cw-code-more');
+  await page!.waitForSelector('.cw-code-menu', { timeout: 3000 });
+  assert.equal(await page!.locator('.cw-code-theme-select').inputValue(), 'auto');
+  await page!.selectOption('.cw-code-theme-select', 'light');
+  await page!.waitForFunction(() => document.querySelector('.editor-host .bn-block-outer[data-cw-code-theme="light"]') && getComputedStyle(document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]')!).backgroundColor === 'rgb(246, 245, 243)' && getComputedStyle(document.querySelector('.cw-code-linenos')!).backgroundColor === 'rgb(246, 245, 243)', undefined, { timeout: 3000 });
+  const after = await page!.evaluate(() => { const c = document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]')!; const kw = Array.from(c.querySelectorAll('code span')).find((s) => s.textContent === 'const')!; return { bg: getComputedStyle(c).backgroundColor, color: getComputedStyle(kw).color, gutterBg: getComputedStyle(document.querySelector('.cw-code-linenos')!).backgroundColor }; });
+  assert.notEqual(before.bg, after.bg);
+  assert.notEqual(before.color, after.color);
+  assert.equal(after.bg, 'rgb(246, 245, 243)');
+  assert.equal(after.gutterBg, 'rgb(246, 245, 243)');
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.equal(saved.blocks.find((b: any) => b.id === 'e2e-ct1').props.theme, 'light');
+  await page!.keyboard.press('Escape');
+  await page!.reload();
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="codeBlock"]', { timeout: 10000 });
+  await page!.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await page!.waitForFunction(() => document.querySelector('.editor-host .bn-block-outer[data-cw-code-theme="light"]') && getComputedStyle(document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]')!).backgroundColor === 'rgb(246, 245, 243)', undefined, { timeout: 4000 });
+  await page!.waitForTimeout(200);
+  const afterReloadBg = await page!.evaluate(() => getComputedStyle(document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]')!).backgroundColor);
+  assert.equal(afterReloadBg, 'rgb(246, 245, 243)');
 });

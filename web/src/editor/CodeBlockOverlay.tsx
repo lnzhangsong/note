@@ -38,7 +38,7 @@ export function CodeBlockOverlay({ hostRef }: { hostRef: RefObject<HTMLDivElemen
     const editorEl = host.querySelector('.bn-editor');
     if (editorEl) ro.observe(editorEl);
     const mo = new MutationObserver(schedule);
-    mo.observe(host, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-language'] });
+    mo.observe(host, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-language', 'data-cw-code-theme'] });
     window.addEventListener('scroll', schedule, true);
     window.addEventListener('resize', schedule);
     const timers = [120, 350, 900].map((ms) => window.setTimeout(measure, ms));

@@ -43,7 +43,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [linkDraft, setLinkDraft] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
   const [lightbox, setLightbox] = useState<LightboxState | null>(null);
-  const [codeTip, setCodeTip] = useState<{ blockId: string; top: number; left: number; language: string; text: string } | null>(null);
+  const [codeTip, setCodeTip] = useState<{ blockId: string; top: number; left: number; language: string; theme: string; text: string } | null>(null);
   const [codeMenuOpen, setCodeMenuOpen] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const [codeLinkCopied, setCodeLinkCopied] = useState(false);
@@ -186,6 +186,8 @@ const hostRef = useRef<HTMLDivElement>(null);
             const layout = b?.props?.layout;
             if (layout === 'small' || layout === 'large') el.dataset.cwLayout = layout;
             else delete el.dataset.cwLayout;
+            if (b?.type === 'codeBlock') el.dataset.cwCodeTheme = String(b?.props?.theme || 'auto');
+            else if (el.dataset.cwCodeTheme) delete el.dataset.cwCodeTheme;
           }
         }
         if (Array.isArray(b?.children)) walk(b.children);
@@ -335,15 +337,16 @@ const hostRef = useRef<HTMLDivElement>(null);
     const rect = content.getBoundingClientRect();
     const top = rect.top + 8;
     const left = rect.right - 34;
-    let language = 'text'; let text = '';
+    let language = 'text'; let theme = 'auto'; let text = '';
     try {
       const block = (editor as any).getBlock?.(blockId);
       language = String(block?.props?.language || 'text');
+      theme = String(block?.props?.theme || 'auto');
       text = (block?.content || []).map((part: any) => part?.text || '').join('');
     } catch { /* ignore */ }
     if (!text) text = content.querySelector('code')?.textContent || '';
     cancelCodeHide();
-    setCodeTip((prev) => (prev && prev.blockId === blockId && Math.abs(prev.top - top) < 2 && Math.abs(prev.left - left) < 2 && prev.language === language) ? prev : { blockId, top, left, language, text });
+    setCodeTip((prev) => (prev && prev.blockId === blockId && Math.abs(prev.top - top) < 2 && Math.abs(prev.left - left) < 2 && prev.language === language && prev.theme === theme) ? prev : { blockId, top, left, language, theme, text });
   };
   const copyCode = async () => {
     if (!codeTip) return;
@@ -366,6 +369,17 @@ const hostRef = useRef<HTMLDivElement>(null);
       const block = (editor as any).getBlock?.(codeTip.blockId);
       if (block) (editor as any).updateBlock(block, { props: { ...block.props, language } });
       setCodeTip((prev) => (prev ? { ...prev, language } : prev));
+    } catch { /* ignore */ }
+  };
+  const changeCodeTheme = (themeValue: string) => {
+    if (!codeTip) return;
+    try {
+      const block = (editor as any).getBlock?.(codeTip.blockId);
+      if (block) (editor as any).updateBlock(block, { props: { ...block.props, theme: themeValue } });
+      setCodeTip((prev) => (prev ? { ...prev, theme: themeValue } : prev));
+      const selector = '.bn-block-outer[data-id="' + (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(codeTip.blockId) : codeTip.blockId) + '"]';
+      const outer = hostRef.current?.querySelector(selector) as HTMLElement | null;
+      if (outer) outer.dataset.cwCodeTheme = themeValue;
     } catch { /* ignore */ }
   };
   const copyPlainText = async (text: string) => {
@@ -610,9 +624,14 @@ const hostRef = useRef<HTMLDivElement>(null);
       ) : null}
       {codeTip && codeMenuOpen ? (
         <div className='cw-code-menu' style={{ top: codeTip.top + 32, left: Math.max(8, codeTip.left - 150) }} onMouseEnter={cancelCodeHide} onMouseLeave={scheduleCodeHide}>
-          <label className='cw-code-lang'><span>语言</span><select value={codeTip.language} onChange={(e) => changeCodeLanguage(e.target.value)}>
+          <label className='cw-code-lang'><span>语言</span><select className='cw-code-language-select' value={codeTip.language} onChange={(e) => changeCodeLanguage(e.target.value)}>
             {CODE_LANGS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             {!CODE_LANGS.some(([value]) => value === codeTip.language) ? <option value={codeTip.language}>{codeTip.language || 'text'}</option> : null}
+          </select></label>
+          <label className='cw-code-lang'><span>主题</span><select className='cw-code-theme-select' value={codeTip.theme} onChange={(e) => changeCodeTheme(e.target.value)}>
+            <option value='auto'>跟随应用</option>
+            <option value='light'>浅色</option>
+            <option value='dark'>深色</option>
           </select></label>
           <button className='cw-code-menu-item' onClick={openCodeFullscreen}><Maximize2 size={14} /> 全屏模式</button>
           <button className='cw-code-menu-item' onClick={() => insertCodeSibling('before')}><ArrowUp size={14} /> 在上方插入区块</button>

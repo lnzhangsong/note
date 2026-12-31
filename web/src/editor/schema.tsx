@@ -209,9 +209,20 @@ function withLayoutProps<T extends Record<string, any>>(specs: T): T {
   }
   return out as T;
 }
+const codeBlockWithTheme = (() => {
+  const base = defaultBlockSpecs.codeBlock as any;
+  return {
+    ...base,
+    config: {
+      ...base.config,
+      propSchema: { ...base.config.propSchema, theme: { default: 'auto' } },
+    },
+  };
+})();
+
 export const editorSchema = BlockNoteSchema.create({
   blockSpecs: withLayoutProps({
-    ...defaultBlockSpecs, callout: CalloutBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(),
+    ...defaultBlockSpecs, codeBlock: codeBlockWithTheme, callout: CalloutBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(),
   }),
 });
 
