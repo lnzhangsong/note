@@ -1882,3 +1882,45 @@ test('inline math is inserted from the insert panel and can be edited', async ()
   await page!.waitForSelector('.editor-host .cw-inline-math .katex', { timeout: 10000 });
   assert.equal(await page!.locator('.editor-host .cw-inline-math').count(), 1);
 });
+
+test('code block overlays follow scroll without lag and page zoom is disabled', async () => {
+  const blocks: any[] = [];
+  for (let i = 0; i < 24; i++) blocks.push({ id: 'e2e-scroll-p' + i, type: 'paragraph', props: {}, content: [{ type: 'text', text: '滚动测试段落 ' + i + ' ' + '内容'.repeat(30), styles: {} }], children: [] });
+  blocks.push({ id: 'e2e-scroll-code', type: 'codeBlock', props: { language: 'javascript' }, content: [{ type: 'text', text: '// 示例\nconst notes = "数据";\nconsole.log(notes);', styles: {} }], children: [] });
+  const doc = await createDoc('E2E 滚动与缩放', blocks);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="codeBlock"]', { timeout: 10000 });
+  await page!.waitForSelector('.cw-code-linenos', { timeout: 5000 });
+  const align = () => page!.evaluate(() => {
+    const c = document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]') as HTMLElement | null;
+    const n = document.querySelector('.cw-code-linenos') as HTMLElement | null;
+    const cap = document.querySelector('.cw-code-caption') as HTMLElement | null;
+    if (!c || !n || !cap) return null;
+    const cr = c.getBoundingClientRect(), nr = n.getBoundingClientRect(), pr = cap.getBoundingClientRect();
+    return { numDelta: nr.top - cr.top, capDelta: pr.top - cr.bottom, nums: n.textContent || '', label: cap.textContent || '', numPos: getComputedStyle(n).position };
+  });
+  const before = await align();
+  assert.ok(before, 'overlay rendered');
+  assert.equal(before.numPos, 'absolute');
+  assert.equal(before.nums, '1\n2\n3');
+  assert.equal(before.label, 'JavaScript Code');
+  await page!.evaluate(() => { const s = document.querySelector('.editor-scroll'); if (s) s.scrollTop = 260; });
+  const after = await align();
+  assert.ok(after);
+  assert.ok(Math.abs(after.numDelta - before.numDelta) < 1.5, 'line numbers stay glued while scrolling: ' + JSON.stringify({ before, after }));
+  assert.ok(Math.abs(after.capDelta - before.capDelta) < 1.5, 'language caption stays glued while scrolling');
+  const zoom = await page!.evaluate(() => {
+    const wheel = new WheelEvent('wheel', { ctrlKey: true, cancelable: true, bubbles: true, deltaY: -120 });
+    window.dispatchEvent(wheel);
+    const key = new KeyboardEvent('keydown', { key: '=', ctrlKey: true, cancelable: true, bubbles: true });
+    window.dispatchEvent(key);
+    const gesture = new Event('gesturestart', { cancelable: true, bubbles: true });
+    document.dispatchEvent(gesture);
+    return { wheel: wheel.defaultPrevented, key: key.defaultPrevented, gesture: gesture.defaultPrevented, meta: document.querySelector('meta[name="viewport"]')?.getAttribute('content') || '', touch: getComputedStyle(document.documentElement).touchAction };
+  });
+  assert.equal(zoom.wheel, true, 'ctrl+wheel zoom prevented');
+  assert.equal(zoom.key, true, 'ctrl/cmd +/- zoom shortcut prevented');
+  assert.equal(zoom.gesture, true, 'macOS gesture zoom prevented');
+  assert.match(zoom.meta, /user-scalable=no/);
+  assert.match(zoom.touch, /pan-x|pan-y/);
+});

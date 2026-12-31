@@ -1391,3 +1391,11 @@ html[data-theme='dark'] .doc-card:hover { box-shadow: 0 14px 34px rgba(0, 0, 0, 
 html[data-theme='dark'] .gallery-search { background: #292929; border-color: rgba(255, 255, 255, .08); }
 html[data-theme='dark'] .gallery-search:focus-within { background: #323232; border-color: rgba(255, 255, 255, .18); }
 @media (max-width: 720px) { .sidebar { width: 208px; flex-basis: 208px; } }
+
+/* Code overlays scroll with the document (no fixed-position lag) */
+.editor-host { position: relative; }
+.cw-code-overlays { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.cw-code-linenos { position: absolute; }
+.cw-code-caption { position: absolute; }
+/* Disable pinch/double-tap zoom on touch surfaces */
+html, body { touch-action: pan-x pan-y; }

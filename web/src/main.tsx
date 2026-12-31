@@ -27,4 +27,15 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 
+/* Disable page zoom everywhere: Ctrl/Cmd + wheel, macOS pinch gestures, keyboard shortcuts and touch pinches. */
+{ 
+  window.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '_', '0'].includes(e.key)) e.preventDefault();
+  }, { capture: true });
+  const blockGesture = (e: Event) => e.preventDefault();
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, blockGesture, { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+}
+
 createRoot(document.getElementById('root')!).render(<ErrorBoundary><App /></ErrorBoundary>);
