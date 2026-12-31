@@ -1284,3 +1284,34 @@ test('block context menu converts a paragraph into a heading', async () => {
   assert.match(JSON.stringify(block?.content), /convert me/);
   await page!.keyboard.press('Escape');
 });
+
+test('continuous image groups over four images wrap into justified rows', async () => {
+  const svg = (fill: string) => 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="' + fill + '"/></svg>');
+  const doc = await createDoc('E2E 多图分行', [
+    { id: 'e2e-many1', type: 'image', props: { url: svg('#f66'), name: '1.svg' }, children: [] },
+    { id: 'e2e-many2', type: 'image', props: { url: svg('#f99'), name: '2.svg' }, children: [] },
+    { id: 'e2e-many3', type: 'image', props: { url: svg('#6c6'), name: '3.svg' }, children: [] },
+    { id: 'e2e-many4', type: 'image', props: { url: svg('#6cc'), name: '4.svg' }, children: [] },
+    { id: 'e2e-many5', type: 'image', props: { url: svg('#66f'), name: '5.svg' }, children: [] },
+    { id: 'e2e-many6', type: 'image', props: { url: svg('#c6f'), name: '6.svg' }, children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-block-outer[data-cw-image-row]', { timeout: 10000 });
+  await page!.waitForFunction(() => { const os = Array.from(document.querySelectorAll('.editor-host .bn-block-outer[data-cw-image-row]')); return os.length === 6 && os.every((o) => { const img = o.querySelector('img.bn-visual-media') as HTMLImageElement | null; return !!img && img.complete && img.naturalWidth > 0 && !!(o as HTMLElement).style.width; }); }, undefined, { timeout: 5000 });
+  await page!.waitForTimeout(300);
+  const layout = await page!.evaluate(() => {
+    const outers = Array.from(document.querySelectorAll('.editor-host .bn-block-outer[data-cw-image-row]'));
+    const groupWidth = outers[0]?.parentElement ? outers[0].parentElement.getBoundingClientRect().width : 0;
+    return { groupWidth, rows: outers.map((o) => { const r = o.getBoundingClientRect(); const img = o.querySelector('img.bn-visual-media') as HTMLImageElement; const ir = img.getBoundingClientRect(); return { top: r.top, width: r.width, natural: img.naturalWidth / img.naturalHeight, rendered: ir.width / ir.height }; }) };
+  });
+  assert.equal(layout.rows.length, 6);
+  const tops = layout.rows.map((r) => Math.round(r.top));
+  assert.equal(new Set(tops.slice(0, 4)).size, 1, 'first four images share a row: ' + tops.join(','));
+  assert.equal(new Set(tops.slice(4)).size, 1, 'last two images share a row: ' + tops.slice(4).join(','));
+  assert.ok(tops[4] > tops[0], 'second row starts below first ' + tops.join(','));
+  for (const r of layout.rows) assert.ok(Math.abs(r.natural - r.rendered) < 0.08, 'aspect ratio preserved');
+  const firstRowTotal = layout.rows.slice(0, 4).reduce((sum, r) => sum + r.width, 0) + 24;
+  const secondRowTotal = layout.rows.slice(4).reduce((sum, r) => sum + r.width, 0) + 8;
+  assert.ok(Math.abs(firstRowTotal - layout.groupWidth) < 5, 'first row fills width');
+  assert.ok(Math.abs(secondRowTotal - layout.groupWidth) < 5, 'second row fills width');
+});

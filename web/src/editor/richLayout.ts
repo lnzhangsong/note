@@ -38,39 +38,44 @@ export function observeRichLayout(rootEl: HTMLElement): () => void {
     });
     rootEl.querySelectorAll<HTMLElement>('.bn-block-group').forEach((groupEl) => {
       let run: HTMLElement[] = [];
+      const markImageRow = (items: HTMLElement[], maxHeight: number) => {
+        if (items.length < 2) return;
+        const cols = Math.min(items.length, 4);
+        items.forEach((o, i) => { o.dataset.cwImageRow = ''; o.dataset.cwImageCols = String(cols); if (i === items.length - 1) o.dataset.cwImageLast = ''; });
+        if (!liveEditor) return;
+        items.forEach((o) => {
+          const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
+          if (img) img.setAttribute('draggable', 'true');
+        });
+        items.forEach((o) => {
+          const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
+          if (img && !img.complete && img.dataset.cwAspectQueued !== '1') {
+            img.dataset.cwAspectQueued = '1';
+            img.addEventListener('load', () => { delete img.dataset.cwAspectQueued; schedule(); }, { once: true });
+          }
+        });
+        if (window.innerWidth < 700) return;
+        const groupWidth = groupEl.getBoundingClientRect().width;
+        const available = groupWidth - 8 * (items.length - 1);
+        if (available <= 80) return;
+        const ars = items.map((o) => {
+          const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
+          return img && img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 4 / 3;
+        });
+        const sum = ars.reduce((a, b) => a + b, 0);
+        const height = Math.min(maxHeight, available / sum);
+        items.forEach((o, i) => {
+          const width = Math.max(36, Math.floor(height * ars[i] * 100) / 100);
+          o.style.width = width + 'px';
+          o.style.setProperty('--cw-image-h', Math.round(height * 100) / 100 + 'px');
+        });
+      };
       const flushImages = () => {
         if (run.length >= 2) {
-          const cols = Math.min(run.length, 4);
-          run.forEach((o, i) => { o.dataset.cwImageRow = ''; o.dataset.cwImageCols = String(cols); if (i === run.length - 1) o.dataset.cwImageLast = ''; });
-          if (liveEditor) {
-            run.forEach((o) => {
-              const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
-              if (img) img.setAttribute('draggable', 'true');
-            });
-            run.forEach((o) => {
-              const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
-              if (img && !img.complete && img.dataset.cwAspectQueued !== '1') {
-                img.dataset.cwAspectQueued = '1';
-                img.addEventListener('load', () => { delete img.dataset.cwAspectQueued; schedule(); }, { once: true });
-              }
-            });
-            if (run.length <= 4 && window.innerWidth >= 700) {
-              const groupWidth = groupEl.getBoundingClientRect().width;
-              const available = groupWidth - 8 * (run.length - 1);
-              if (available > 80) {
-                const ars = run.map((o) => {
-                  const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
-                  return img && img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 4 / 3;
-                });
-                const sum = ars.reduce((a, b) => a + b, 0);
-                const height = Math.min(360, available / sum);
-                run.forEach((o, i) => {
-                  const width = Math.max(36, Math.floor(height * ars[i] * 100) / 100);
-                  o.style.width = width + 'px';
-                  o.style.setProperty('--cw-image-h', Math.round(height * 100) / 100 + 'px');
-                });
-              }
-            }
+          if (liveEditor && window.innerWidth >= 700 && run.length > 4) {
+            for (let i = 0; i < run.length; i += 4) markImageRow(run.slice(i, i + 4), Infinity);
+          } else {
+            markImageRow(run, 360);
           }
         }
         run = [];
