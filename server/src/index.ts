@@ -116,6 +116,7 @@ function inlineText(c: any): string {
   if (typeof c === 'string') return c;
   if (Array.isArray(c)) return c.map(inlineText).join(' ');
   if (c.type === 'text') return String(c.text || '');
+  if (c.type === 'mathInline') return String(c.props?.latex || '');
   if (c.type === 'tableContent' && Array.isArray(c.rows)) {
     return c.rows.map((r: any) => (r.cells || []).map((cell: any) => inlineText(Array.isArray(cell) ? cell : (cell?.content || []))).join(' ')).join('\n');
   }

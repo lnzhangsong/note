@@ -27,6 +27,7 @@ export function renderInline(nodes: any): string {
   for (const node of nodes as InlineNode[]) {
     if (!node || typeof node !== 'object') continue;
     if (node.type === 'link') { out += `<a href="${esc(safeHref(node.href))}">${renderInline(node.content)}</a>`; continue; }
+    if (node.type === 'mathInline') { const latex = String((node as any).props?.latex || ''); out += `<span class="inline-math" data-latex="${esc(latex)}">${esc(latex)}</span>`; continue; }
     if (node.type === 'text' || typeof node.text === 'string') {
       let html = esc(node.text ?? '');
       const styles = node.styles || {};

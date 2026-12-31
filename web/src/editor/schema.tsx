@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { createReactBlockSpec } from '@blocknote/react';
-import { BlockNoteSchema, createPageBreakBlockSpec, defaultBlockSpecs, plainContentToString } from '@blocknote/core';
+import { createReactBlockSpec, createReactInlineContentSpec } from '@blocknote/react';
+import { BlockNoteSchema, createPageBreakBlockSpec, defaultBlockSpecs, defaultInlineContentSpecs, plainContentToString } from '@blocknote/core';
 import { SyntaxHighlightingExtension } from '@blocknote/core/extensions';
 import katex from 'katex';
 import { supportedCodeLanguage } from './codeLanguages';
@@ -95,6 +95,47 @@ export const MathBlock = createReactBlockSpec(
       );
     },
     toExternalHTML: (props) => { const src = plainContentToString(props.block.content as any) || ''; return <pre>$$ {src} $$</pre>; },
+  },
+);
+
+/* ---------------- Inline math (KaTeX) ---------------- */
+function InlineMathView({ inlineContent, updateInlineContent }: any) {
+  const latex = String(inlineContent?.props?.latex || '');
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(latex);
+  useEffect(() => { if (!editing) setDraft(latex); }, [latex, editing]);
+  const result = useMemo(() => {
+    if (!latex.trim()) return { html: '', error: '' };
+    try { return { html: katex.renderToString(latex, { throwOnError: true, displayMode: false, strict: false }), error: '' }; }
+    catch (e: any) { return { html: '', error: String(e?.message || e).split('\n')[0].slice(0, 120) }; }
+  }, [latex]);
+  if (editing) {
+    const save = () => {
+      const next = draft.trim() || latex;
+      if (next !== latex) updateInlineContent?.({ type: 'mathInline', props: { latex: next } });
+      setEditing(false);
+    };
+    return (
+      <span className='cw-inline-math cw-inline-math-editing' contentEditable={false} onMouseDown={(e) => e.stopPropagation()}>
+        <input className='cw-inline-math-input' autoFocus value={draft} placeholder='输入 LaTeX，如 E = mc^2' onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => {
+          if (e.key === 'Enter') { e.preventDefault(); save(); }
+          else if (e.key === 'Escape') { e.preventDefault(); setDraft(latex); setEditing(false); }
+        }} />
+        <button type='button' className='cw-inline-math-save' onClick={save}>确定</button>
+      </span>
+    );
+  }
+  return (
+    <span className='cw-inline-math' contentEditable={false} title='点击编辑行内公式' onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDraft(latex); setEditing(true); }}>
+      {result.error ? <span className='cw-inline-math-error'>公式错误：{result.error}</span> : <span dangerouslySetInnerHTML={{ __html: result.html }} />}
+    </span>
+  );
+}
+export const MathInline = createReactInlineContentSpec(
+  { type: 'mathInline', propSchema: { latex: { default: 'E = mc^2' } }, content: 'none' },
+  {
+    render: (props: any) => <InlineMathView {...props} />,
+    toExternalHTML: (props: any) => <span className='cw-inline-math' data-latex={String(props.inlineContent?.props?.latex || '')}>{String(props.inlineContent?.props?.latex || '')}</span>,
   },
 );
 
@@ -301,6 +342,7 @@ export const editorSchema = BlockNoteSchema.create({
   blockSpecs: withLayoutProps({
     ...defaultBlockSpecs, image: imageBlockWithCrop, codeBlock: codeBlockWithTheme, divider: dividerBlockWithLine, pageBreak: createPageBreakBlockSpec(), callout: CalloutBlock(), caption: CaptionBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(), group: GroupBlock(),
   }),
+  inlineContentSpecs: { ...defaultInlineContentSpecs, mathInline: MathInline },
 });
 
 let highlighterPromise: Promise<any> | null = null;

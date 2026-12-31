@@ -1751,7 +1751,7 @@ test('dark pages keep gray toggle groups readable', async () => {
   }
 });
 
-test('insert panel hides stubs, filters by search and inserts distinct divider styles', async () => {
+test('insert panel keeps all entries, filters by search and inserts distinct divider styles', async () => {
   const doc = await createDoc('E2E 插入面板', [
     { id: 'e2e-ins1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '插入起点', styles: {} }], children: [] },
   ]);
@@ -1763,10 +1763,10 @@ test('insert panel hides stubs, filters by search and inserts distinct divider s
   await page!.waitForSelector('.insert-tile', { timeout: 3000 });
   assert.ok(await page!.locator('.insert-hint').count() > 0, 'insert hint visible');
   assert.match(await page!.locator('.insert-hint').innerText(), /插入/);
-  for (const hidden of ['卡片', '白板', '图库', 'Kanban', 'Unsplash']) {
-    assert.equal(await page!.locator('.insert-tile[title="' + hidden + '"]').count(), 0, hidden + ' stub hidden');
+  for (const shown of ['卡片', '白板', '图库', 'Kanban', 'Unsplash']) {
+    assert.ok(await page!.locator('.insert-tile[title="' + shown + '"]').count() > 0, shown + ' entry stays in insert panel');
   }
-  assert.equal(await page!.locator('.insert-section-label:has-text("合集")').count(), 0, 'collection stub group hidden');
+  assert.ok(await page!.locator('.insert-section-label:has-text("合集")').count() > 0, 'collection group stays in insert panel');
   const search = page!.locator('input[aria-label="搜索插入内容"]');
   await search.fill('分页');
   const titles = await page!.locator('.insert-tile').evaluateAll((els) => els.map((el) => el.getAttribute('title')));
@@ -1848,4 +1848,37 @@ test('sidebar folders expand to documents, icon picker is not clipped and no div
   } finally {
     await page!.evaluate((v) => { if (v === null) localStorage.removeItem('cw-open-folders'); else localStorage.setItem('cw-open-folders', v); }, prevOpen);
   }
+});
+
+test('inline math is inserted from the insert panel and can be edited', async () => {
+  const doc = await createDoc('E2E 行内公式', [
+    { id: 'e2e-im1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '公式：', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  await page!.locator('.editor-host .bn-inline-content').first().click();
+  await page!.keyboard.press('End');
+  await page!.click('button[title="插入"]');
+  await page!.waitForSelector('.insert-tile', { timeout: 3000 });
+  await page!.locator('input[aria-label="搜索插入内容"]').fill('行内公式');
+  await page!.locator('.insert-tile[title="行内公式"]').click();
+  await page!.waitForSelector('.cw-reminder-panel input[aria-label="行内公式 LaTeX"]', { timeout: 3000 });
+  await page!.locator('.cw-reminder-panel input[aria-label="行内公式 LaTeX"]').fill('a^2+b^2=c^2');
+  await page!.locator('.cw-reminder-save').click();
+  await page!.waitForSelector('.cw-inline-math .katex', { timeout: 5000 });
+  assert.equal(await page!.locator('.editor-host .cw-inline-math').count(), 1);
+  await page!.locator('.editor-host .cw-inline-math').click();
+  await page!.waitForSelector('.cw-inline-math-input', { timeout: 3000 });
+  await page!.locator('.cw-inline-math-input').fill('x^2');
+  await page!.locator('.cw-inline-math-input').press('Enter');
+  await page!.waitForTimeout(1300);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const para = saved.blocks.find((b: any) => b.id === 'e2e-im1');
+  const json = JSON.stringify(para?.content || []);
+  assert.match(json, /"type":"mathInline"/);
+  assert.match(json, /"latex":"x\^2"/);
+  await page!.reload();
+  await page!.waitForSelector('.editor-host .cw-inline-math .katex', { timeout: 10000 });
+  assert.equal(await page!.locator('.editor-host .cw-inline-math').count(), 1);
 });

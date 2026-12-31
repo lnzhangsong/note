@@ -336,6 +336,17 @@ html[data-theme='dark'] .doc-page.theme-page .editor-host .bn-block-outer:has(> 
 .cw-math-source, .cw-mermaid-source { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #6e6e73; white-space: pre-wrap; outline: none; min-height: 18px; }
 .cw-math-source:empty::before, .cw-mermaid-source:empty::before { content: attr(data-placeholder); color: #b8b8bd; pointer-events: none; }
 .cw-math-preview { margin-top: 8px; font-size: 16px; overflow-x: auto; }
+/* Inline math */
+.cw-inline-math { display: inline-flex; align-items: baseline; padding: 0 3px; margin: 0 1px; border-radius: 4px; cursor: pointer; vertical-align: baseline; }
+.cw-inline-math:hover { background: rgba(47, 111, 237, .08); }
+.cw-inline-math .katex { font-size: 1.05em; }
+.cw-inline-math-editing { gap: 4px; background: var(--panel); border: 1px solid var(--border); padding: 1px 4px; border-radius: 6px; vertical-align: middle; }
+.cw-inline-math-input { width: 160px; font-size: 12px; border: none; outline: none; background: transparent; color: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.cw-inline-math-save { border: none; background: var(--accent, #2f6fed); color: #fff; border-radius: 4px; font-size: 11px; padding: 2px 6px; cursor: pointer; }
+.cw-inline-math-error { color: #c62828; font-size: 12px; }
+html[data-theme='dark'] .doc-page.theme-page .cw-inline-math:hover { background: rgba(255, 255, 255, .1); }
+html[data-theme='dark'] .doc-page.theme-page .cw-inline-math-error { color: #ff8a80; }
+.pv-inline-math { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 22px; color: #3a3a3c; line-height: 1; }
 .cw-mermaid { border: 1px solid #ecebe8; border-radius: 12px; padding: 12px 14px; background: #fcfcfb; margin: 4px 0; }
 .cw-mermaid-preview { margin-top: 10px; overflow-x: auto; }
 .cw-mermaid-preview svg { max-width: 100%; height: auto; }

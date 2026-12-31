@@ -72,9 +72,11 @@ const INLINE_TEXT_COLORS = [{ label: '默认', value: 'default', css: '#1d1d1f' 
 const SEPARATORS = [{ label: '常规', value: 'line' }, { label: '虚线', value: 'dashed' }, { label: '点线', value: 'dotted' }];
 const INSERT_GROUPS: { title: string; items: { label: string; preview: string; action: string; note?: string }[] }[] = [
   { title: '建议', items: [
+    { label: '卡片', preview: 'card', action: 'stub', note: '卡片块尚未实现' },
     { label: '页面', preview: 'page', action: 'pageLink' },
     { label: '任务列表', preview: 'task', action: 'todo' },
     { label: '表格', preview: 'table', action: 'table' },
+    { label: '白板', preview: 'whiteboard', action: 'stub', note: '白板尚未实现' },
     { label: '图片', preview: 'image', action: 'image' },
     { label: '文件', preview: 'file', action: 'file' },
     { label: '分页符', preview: 'pagebreak', action: 'pagebreak' },
@@ -82,12 +84,20 @@ const INSERT_GROUPS: { title: string; items: { label: string; preview: string; a
   { title: '富区块', items: [
     { label: '表格', preview: 'table', action: 'table' },
     { label: '智能链接', preview: 'smartlink', action: 'bookmark' },
+    { label: '白板', preview: 'whiteboard', action: 'stub', note: '白板尚未实现' },
     { label: '代码块', preview: 'code', action: 'code' },
     { label: '公式', preview: 'formula', action: 'math' },
+    { label: '行内公式', preview: 'inline-formula', action: 'inlineMath' },
     { label: 'Mermaid', preview: 'mermaid', action: 'mermaid' },
+  ] },
+  { title: '合集', items: [
+    { label: '表格', preview: 'collection-table', action: 'stub', note: '集合数据库尚未实现' },
+    { label: '图库', preview: 'collection-gallery', action: 'stub', note: '集合数据库尚未实现' },
+    { label: 'Kanban', preview: 'collection-kanban', action: 'stub', note: '集合数据库尚未实现' },
   ] },
   { title: '嵌套内容', items: [
     { label: '页面', preview: 'page', action: 'pageLink' },
+    { label: '卡片', preview: 'card', action: 'stub', note: '卡片块尚未实现' },
   ] },
   { title: '分隔符', items: [
     { label: '超薄', preview: 'sep-xl', action: 'divider-xl' },
@@ -98,6 +108,7 @@ const INSERT_GROUPS: { title: string; items: { label: string; preview: string; a
   ] },
   { title: '媒体', items: [
     { label: '图片', preview: 'image', action: 'image' },
+    { label: 'Unsplash', preview: 'unsplash', action: 'stub', note: 'Unsplash 尚未接入' },
     { label: '文件', preview: 'file', action: 'file' },
   ] },
   { title: '列表', items: [
@@ -134,6 +145,7 @@ function InsertPreview({ kind }: { kind: string }) {
   if (kind === 'smartlink') return <span className='pv-square pv-blue'><Link size={18} /></span>;
   if (kind === 'code') return <span className='pv-square pv-green'><Code size={18} /></span>;
   if (kind === 'formula') return <span className='pv-square pv-light'><Sigma size={19} /></span>;
+  if (kind === 'inline-formula') return <span className='pv-inline-math'>x²</span>;
   if (kind === 'mermaid') return <span className='pv-square pv-light'><Workflow size={19} /></span>;
   if (kind === 'pagebreak') return <span className='pv-pagebreak' />;
   if (kind.startsWith('sep-')) return <span className={'pv-sep pv-' + kind} />;
@@ -325,6 +337,8 @@ export default function App() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('format');
   const [insertQuery, setInsertQuery] = useState('');
+  const [inlineMathOpen, setInlineMathOpen] = useState(false);
+  const [inlineMathDraft, setInlineMathDraft] = useState('E = mc^2');
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [tableHover, setTableHover] = useState({ rows: 2, cols: 3 });
   const [blockLayout, setBlockLayout] = useState<'small' | 'mid' | 'large'>('mid');
@@ -531,6 +545,7 @@ export default function App() {
       switch (action) {
         case 'callout': insertPartial({ type: 'callout', props: { icon: '💡', tone: 'yellow' } }); break;
         case 'math': insertPartial({ type: 'math', content: 'E = mc^2' }); break;
+        case 'inlineMath': setInlineMathDraft('E = mc^2'); setInlineMathOpen(true); break;
         case 'mermaid': insertPartial({ type: 'mermaid', content: 'graph TD\n  A[开始] --> B[完成]' }); break;
         case 'bookmark': insertPartial({ type: 'bookmark', props: { url: '' } }); break;
         case 'pageLink': setLinkPickerOpen(true); break;
@@ -558,6 +573,16 @@ export default function App() {
       }
     } catch (e) { handleError(e); }
   }, [insertPartial, handleError, pickAndInsertFile]);
+  const insertInlineMath = useCallback(() => {
+    const ed = editorRef.current as any;
+    if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
+    const latex = inlineMathDraft.trim() || 'E = mc^2';
+    try {
+      ed.insertInlineContent([{ type: 'mathInline', props: { latex } }], { updateSelection: true });
+      setInlineMathOpen(false);
+      showToast('已插入行内公式');
+    } catch (e) { handleError(e); }
+  }, [inlineMathDraft, handleError, showToast]);
   const mergeSelectedTableCells = () => {
     const ed = editorRef.current as any;
     if (!ed) return;
@@ -1395,6 +1420,7 @@ export default function App() {
                       <button className={'fmt-seg-btn' + (activeStyles.underline ? ' active' : '')} aria-pressed={!!activeStyles.underline} title='下划线' onClick={() => toggleInline('underline')}><Underline size={15} /></button>
                       <button className={'fmt-seg-btn' + (activeStyles.strike ? ' active' : '')} aria-pressed={!!activeStyles.strike} title='删除线' onClick={() => toggleInline('strike')}><Strikethrough size={15} /></button>
                       <button className={'fmt-seg-btn' + (activeStyles.code ? ' active' : '')} aria-pressed={!!activeStyles.code} title='行内代码' onClick={() => toggleInline('code')}><Code size={15} /></button>
+                      <button className='fmt-seg-btn' title='行内公式' onClick={() => { setInlineMathDraft('E = mc^2'); setInlineMathOpen(true); }}><Sigma size={15} /></button>
                     </div>
                     <div className='fmt-seg'>
                       <button className={'fmt-seg-btn' + (activeBlockType === 'checkListItem' ? ' active' : '')} aria-pressed={activeBlockType === 'checkListItem'} title='任务列表' onClick={() => setBlockType(activeBlockType === 'checkListItem' ? 'paragraph' : 'checkListItem')}><ListTodo size={15} /></button>
@@ -1649,6 +1675,19 @@ export default function App() {
                     <button type='button' onClick={() => { exportHtml(); }}><Download size={14} /> 导出 HTML</button>
                     <button type='button' onClick={() => { exportMarkdown(); }}><Download size={14} /> 导出 Markdown</button>
                     <button type='button' onClick={() => { setShareOpen(false); window.setTimeout(() => window.print(), 50); }}><FileText size={14} /> 打印 / PDF</button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+            {inlineMathOpen ? (
+              <div className='cw-reminder-backdrop' onClick={() => setInlineMathOpen(false)}>
+                <div className='cw-reminder-panel' role='dialog' aria-label='插入行内公式' onClick={(e) => e.stopPropagation()}>
+                  <div className='cw-reminder-title'>行内公式</div>
+                  <div className='cw-reminder-sub'>在当前光标处插入 LaTeX 公式，插入后点击公式可再次编辑</div>
+                  <input aria-label='行内公式 LaTeX' autoFocus value={inlineMathDraft} placeholder='例如 E = mc^2' onChange={(e) => setInlineMathDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); insertInlineMath(); } if (e.key === 'Escape') setInlineMathOpen(false); }} />
+                  <div className='cw-reminder-actions'>
+                    <button type='button' onClick={() => setInlineMathOpen(false)}>取消</button>
+                    <button type='button' className='cw-reminder-save' onClick={insertInlineMath}>插入公式</button>
                   </div>
                 </div>
               </div>
