@@ -1131,3 +1131,57 @@ test('code language aliases highlight and unknown languages are marked', async (
   assert.equal(saved.blocks.find((b: any) => b.id === 'e2e-lang2').props.language, 'python');
   await page!.keyboard.press('Escape');
 });
+
+test('table handles and column resizers expose accessible labels', async () => {
+  const doc = await createDoc('E2E 表格可访问性', [
+    { id: 'e2e-a11y1', type: 'table', content: { type: 'tableContent', rows: [{ cells: ['A', 'B'] }, { cells: ['C', 'D'] }] }, children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host table', { timeout: 10000 });
+  await page!.locator('.editor-host table').scrollIntoViewIfNeeded();
+  await page!.waitForTimeout(300);
+  await page!.locator('.editor-host table td').first().hover();
+  await page!.waitForSelector('.bn-table-handle', { timeout: 3000 });
+  await page!.waitForFunction(() => Array.from(document.querySelectorAll('.bn-table-handle')).every((el) => el.hasAttribute('aria-label')), undefined, { timeout: 3000 });
+  const labels = await page!.locator('.bn-table-handle').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
+  assert.ok(labels.includes('行操作菜单'), 'row handle label: ' + labels.join(','));
+  assert.ok(labels.includes('列操作菜单'), 'column handle label: ' + labels.join(','));
+  await page!.waitForSelector('.cw-table-col-handle', { timeout: 3000 });
+  assert.equal(await page!.locator('.cw-table-col-handle').first().getAttribute('aria-label'), '调整第 1 列宽度');
+  assert.equal(await page!.locator('.cw-table-col-handle').first().getAttribute('role'), 'separator');
+  await page!.keyboard.press('Escape');
+});
+
+test('dark theme pages keep table text readable', async () => {
+  const prevTheme = await page!.evaluate(() => localStorage.getItem('cw-theme'));
+  const doc = await createDoc('E2E 深色表格页', [
+    { id: 'e2e-darktable1', type: 'table', content: { type: 'tableContent', rows: [{ cells: ['A', 'B'] }, { cells: ['C', 'D'] }] }, children: [] },
+  ], { pageStyle: { 'page-bg': '#161616', 'doc-color': '#1f1f1f', 'text-color': '#e8e8e8' } });
+  try {
+    await page!.evaluate(() => localStorage.setItem('cw-theme', 'dark'));
+    await page!.goto(base + '/doc/' + doc.id);
+    await page!.reload();
+    await page!.waitForSelector('.editor-host table', { timeout: 10000 });
+    await page!.locator('.editor-host table').scrollIntoViewIfNeeded();
+    await page!.waitForTimeout(300);
+    const colors = await page!.evaluate(() => {
+      const pageEl = document.querySelector('.doc-page');
+      let bgEl: Element | null = pageEl;
+      let bg = pageEl ? getComputedStyle(pageEl).backgroundColor : '';
+      while (bgEl && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bgEl = bgEl.parentElement; bg = bgEl ? getComputedStyle(bgEl).backgroundColor : ''; }
+      const td = document.querySelector('.editor-host table td');
+      const textEl = td?.querySelector('p, .bn-inline-content') || td;
+      const parse = (c: string) => { const m = c.match(/\d+(\.\d+)?/g) || []; const n = m.slice(0, 3).map(Number); return n.length === 3 ? n : null; };
+      const lum = (rgb: number[] | null) => rgb ? rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 : null;
+      const fg = textEl ? getComputedStyle(textEl).color : '';
+      return { theme: document.documentElement.dataset.theme, themePage: !!pageEl?.classList.contains('theme-page'), bg, fg, bgLum: lum(parse(bg)), fgLum: lum(parse(fg)) };
+    });
+    console.log('DARK_TABLE', JSON.stringify(colors));
+    assert.equal(colors.theme, 'dark');
+    assert.ok(colors.themePage, 'dark page style');
+    assert.ok(colors.bgLum !== null && colors.bgLum < 100, 'dark page background: ' + colors.bg);
+    assert.ok(colors.fgLum !== null && colors.fgLum > 150, 'light table text: ' + colors.fg);
+  } finally {
+    await page!.evaluate((v) => { if (v === null) localStorage.removeItem('cw-theme'); else localStorage.setItem('cw-theme', v); }, prevTheme);
+  }
+});

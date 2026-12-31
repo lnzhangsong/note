@@ -79,7 +79,7 @@ export function TableColumnResizeOverlay({ hostRef, editor }: { hostRef: RefObje
   return (
     <div className='cw-table-resize-overlays'>
       {handles.map((handle) => (
-        <div key={handle.key} className='cw-table-col-handle' style={{ left: handle.left, top: handle.top, height: handle.height }} title='拖动调整列宽' onPointerDown={(e) => beginResize(e, handle)} />
+        <div key={handle.key} className='cw-table-col-handle' role='separator' aria-orientation='vertical' aria-label={'调整第 ' + (handle.columnIndex + 1) + ' 列宽度'} style={{ left: handle.left, top: handle.top, height: handle.height }} title='拖动调整列宽' onPointerDown={(e) => beginResize(e, handle)} />
       ))}
     </div>
   );

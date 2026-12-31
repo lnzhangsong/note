@@ -90,6 +90,28 @@ const hostRef = useRef<HTMLDivElement>(null);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onScroll, true); };
   }, [blockMenu]);
   useEffect(() => {
+    const label = () => {
+      document.querySelectorAll<HTMLElement>('.bn-table-handle').forEach((el) => {
+        if (el.hasAttribute('aria-label')) return;
+        const isColumn = (el.getAttribute('style') || '').includes('rotate');
+        const text = isColumn ? '列操作菜单' : '行操作菜单';
+        el.setAttribute('aria-label', text);
+        el.setAttribute('title', text);
+      });
+      document.querySelectorAll<HTMLElement>('.bn-extend-button').forEach((el) => {
+        if (el.hasAttribute('aria-label')) return;
+        el.setAttribute('aria-label', '添加行或列');
+        el.setAttribute('title', '添加行或列');
+      });
+    };
+    label();
+    let raf = 0;
+    const schedule = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; label(); }); };
+    const mo = new MutationObserver(schedule);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => { mo.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+  useEffect(() => {
     if (!codeTip) return;
     const onDown = (ev: MouseEvent) => {
       const target = ev.target as HTMLElement | null;

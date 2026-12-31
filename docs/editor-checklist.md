@@ -42,8 +42,8 @@
 - [x] 表格列宽可拖拽：列边界覆盖手柄，调用 `table-behavior.setColumnWidth`；E2E 验证宽度变化与保存后的 `columnWidths`。
 - [x] 单元格右键菜单：插入/删除行、插入/删除列（调用 table-behavior 命令）；Craft 客户端的更细菜单项未取证。
 - [x] 合并/拆分单元格：多选单元格时胶囊出现「合并」；右键合并单元格出现「拆分单元格」（table-behavior mergeCells/splitCell；E2E 覆盖）。
-- [ ] BlockNote 自带的 `.bn-table-handle` 行列句柄没有 aria-label / title（可访问性）。
-- [ ] 深色主题下的表格样式尚未验证。
+- [x] 表格行列句柄与扩展按钮已补 `aria-label` / `title`（行操作菜单/列操作菜单/添加行或列）；自定义列宽句柄带 `role="separator"` 与 `aria-label`。
+- [x] 深色 pageStyle 下表格文字可读性已用 E2E 验证（页面背景 `rgb(31,31,31)`、单元格文字 `rgb(232,232,232)`）；边框与弹层细节未逐项核对。
 - 已有：BlockNote 表格渲染、5×2 数据渲染正确、行/列句柄菜单、列宽拖拽、单元格右键菜单与合并/拆分。
 
 ### 块菜单 / 行内工具条
