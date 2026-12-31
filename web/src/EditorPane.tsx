@@ -252,6 +252,8 @@ const hostRef = useRef<HTMLDivElement>(null);
             else if (el.dataset.cwCodeTheme) delete el.dataset.cwCodeTheme;
             if (b?.type === 'group') el.dataset.cwGroupCollapsed = b?.props?.collapsed ? '1' : '0';
             else if (el.dataset.cwGroupCollapsed) delete el.dataset.cwGroupCollapsed;
+            if (b?.type === 'divider') el.dataset.cwLine = String(b?.props?.cwLine || 'regular');
+            else if (el.dataset.cwLine) delete el.dataset.cwLine;
             if (b?.type === 'table') {
               const style = tableStylesRef.current[b.id] || {};
               el.dataset.cwTableBorder = String(style.border || 'grid');

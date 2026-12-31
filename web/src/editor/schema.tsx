@@ -283,10 +283,23 @@ const codeBlockWithTheme = (() => {
     },
   };
 })();
+const dividerBlockWithLine = (() => {
+  const base = defaultBlockSpecs.divider as any;
+  return {
+    ...base,
+    config: {
+      ...base.config,
+      propSchema: {
+        ...base.config.propSchema,
+        cwLine: { default: 'regular', values: ['xl', 'l', 'regular', 'heading'] },
+      },
+    },
+  };
+})();
 
 export const editorSchema = BlockNoteSchema.create({
   blockSpecs: withLayoutProps({
-    ...defaultBlockSpecs, image: imageBlockWithCrop, codeBlock: codeBlockWithTheme, pageBreak: createPageBreakBlockSpec(), callout: CalloutBlock(), caption: CaptionBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(), group: GroupBlock(),
+    ...defaultBlockSpecs, image: imageBlockWithCrop, codeBlock: codeBlockWithTheme, divider: dividerBlockWithLine, pageBreak: createPageBreakBlockSpec(), callout: CalloutBlock(), caption: CaptionBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(), group: GroupBlock(),
   }),
 });
 

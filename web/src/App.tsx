@@ -72,11 +72,9 @@ const INLINE_TEXT_COLORS = [{ label: '默认', value: 'default', css: '#1d1d1f' 
 const SEPARATORS = [{ label: '常规', value: 'line' }, { label: '虚线', value: 'dashed' }, { label: '点线', value: 'dotted' }];
 const INSERT_GROUPS: { title: string; items: { label: string; preview: string; action: string; note?: string }[] }[] = [
   { title: '建议', items: [
-    { label: '卡片', preview: 'card', action: 'stub', note: '卡片块尚未实现' },
     { label: '页面', preview: 'page', action: 'pageLink' },
     { label: '任务列表', preview: 'task', action: 'todo' },
     { label: '表格', preview: 'table', action: 'table' },
-    { label: '白板', preview: 'whiteboard', action: 'stub', note: '白板尚未实现' },
     { label: '图片', preview: 'image', action: 'image' },
     { label: '文件', preview: 'file', action: 'file' },
     { label: '分页符', preview: 'pagebreak', action: 'pagebreak' },
@@ -84,30 +82,22 @@ const INSERT_GROUPS: { title: string; items: { label: string; preview: string; a
   { title: '富区块', items: [
     { label: '表格', preview: 'table', action: 'table' },
     { label: '智能链接', preview: 'smartlink', action: 'bookmark' },
-    { label: '白板', preview: 'whiteboard', action: 'stub', note: '白板尚未实现' },
     { label: '代码块', preview: 'code', action: 'code' },
     { label: '公式', preview: 'formula', action: 'math' },
     { label: 'Mermaid', preview: 'mermaid', action: 'mermaid' },
   ] },
-  { title: '合集', items: [
-    { label: '表格', preview: 'collection-table', action: 'stub', note: '集合数据库尚未实现' },
-    { label: '图库', preview: 'collection-gallery', action: 'stub', note: '集合数据库尚未实现' },
-    { label: 'Kanban', preview: 'collection-kanban', action: 'stub', note: '集合数据库尚未实现' },
-  ] },
   { title: '嵌套内容', items: [
     { label: '页面', preview: 'page', action: 'pageLink' },
-    { label: '卡片', preview: 'card', action: 'stub', note: '卡片块尚未实现' },
   ] },
   { title: '分隔符', items: [
-    { label: '超薄', preview: 'sep-xl', action: 'divider' },
-    { label: '薄型', preview: 'sep-l', action: 'divider' },
-    { label: '常规', preview: 'sep-r', action: 'divider' },
-    { label: '小标题', preview: 'sep-h', action: 'divider' },
+    { label: '超薄', preview: 'sep-xl', action: 'divider-xl' },
+    { label: '薄型', preview: 'sep-l', action: 'divider-l' },
+    { label: '常规', preview: 'sep-r', action: 'divider-regular' },
+    { label: '小标题', preview: 'sep-h', action: 'divider-heading' },
     { label: '分页符', preview: 'pagebreak', action: 'pagebreak' },
   ] },
   { title: '媒体', items: [
     { label: '图片', preview: 'image', action: 'image' },
-    { label: 'Unsplash', preview: 'unsplash', action: 'stub', note: 'Unsplash 尚未接入' },
     { label: '文件', preview: 'file', action: 'file' },
   ] },
   { title: '列表', items: [
@@ -334,6 +324,7 @@ export default function App() {
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('format');
+  const [insertQuery, setInsertQuery] = useState('');
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [tableHover, setTableHover] = useState({ rows: 2, cols: 3 });
   const [blockLayout, setBlockLayout] = useState<'small' | 'mid' | 'large'>('mid');
@@ -550,6 +541,10 @@ export default function App() {
         case 'caption': insertPartial({ type: 'caption' }); break;
         case 'table': setTablePickerOpen(true); break;
         case 'divider': insertPartial({ type: 'divider' }); break;
+        case 'divider-xl': insertPartial({ type: 'divider', props: { cwLine: 'xl' } }); break;
+        case 'divider-l': insertPartial({ type: 'divider', props: { cwLine: 'l' } }); break;
+        case 'divider-regular': insertPartial({ type: 'divider', props: { cwLine: 'regular' } }); break;
+        case 'divider-heading': insertPartial({ type: 'divider', props: { cwLine: 'heading' } }); break;
         case 'h1': insertPartial({ type: 'heading', props: { level: 1 } }); break;
         case 'h2': insertPartial({ type: 'heading', props: { level: 2 } }); break;
         case 'h3': insertPartial({ type: 'heading', props: { level: 3 } }); break;
@@ -1191,6 +1186,10 @@ export default function App() {
     { key: 'new', label: '新建文档', hint: '创建一篇空白文档', icon: <FilePlus size={16} />, run: () => void createDoc() },
     { key: 'templates', label: '模板中心', hint: '从模板新建文档', icon: <LayoutTemplate size={16} />, run: () => void openTemplates() },
   ];
+  const insertQueryNorm = insertQuery.trim().toLowerCase();
+  const insertGroups = INSERT_GROUPS
+    .map((g) => ({ ...g, items: insertQueryNorm ? g.items.filter((it) => it.label.toLowerCase().includes(insertQueryNorm)) : g.items }))
+    .filter((g) => g.items.length > 0);
 
   return (
     <div className='app'>
@@ -1341,7 +1340,12 @@ export default function App() {
                 </div>
                 {inspectorTab === 'insert' ? (
                   <div className='panel-body insert-tab'>
-                    {INSERT_GROUPS.map((g) => (
+                    <div className='insert-hint'>点击项目，将其插入到当前块下方</div>
+                    <div className='insert-search-row'>
+                      <Search size={14} />
+                      <input className='inspector-search' value={insertQuery} onChange={(e) => setInsertQuery(e.target.value)} placeholder='搜索插入内容' aria-label='搜索插入内容' />
+                    </div>
+                    {insertGroups.map((g) => (
                       <div key={g.title} className='insert-group'>
                         <div className='insert-section-label'>{g.title}</div>
                         <div className='insert-grid'>
@@ -1354,6 +1358,7 @@ export default function App() {
                         </div>
                       </div>
                     ))}
+                    {insertGroups.length === 0 ? <div className='insert-empty'>没有匹配的插入项</div> : null}
                   </div>
                 ) : null}
                 {inspectorTab === 'format' ? (

@@ -1750,3 +1750,52 @@ test('dark pages keep gray toggle groups readable', async () => {
     await page!.evaluate((v) => { if (v === null) localStorage.removeItem('cw-theme'); else localStorage.setItem('cw-theme', v); }, prevTheme);
   }
 });
+
+test('insert panel hides stubs, filters by search and inserts distinct divider styles', async () => {
+  const doc = await createDoc('E2E 插入面板', [
+    { id: 'e2e-ins1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '插入起点', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  await page!.locator('.editor-host .bn-editor').click();
+  await page!.click('button[title="插入"]');
+  await page!.waitForSelector('.insert-tile', { timeout: 3000 });
+  assert.ok(await page!.locator('.insert-hint').count() > 0, 'insert hint visible');
+  assert.match(await page!.locator('.insert-hint').innerText(), /插入/);
+  for (const hidden of ['卡片', '白板', '图库', 'Kanban', 'Unsplash']) {
+    assert.equal(await page!.locator('.insert-tile[title="' + hidden + '"]').count(), 0, hidden + ' stub hidden');
+  }
+  assert.equal(await page!.locator('.insert-section-label:has-text("合集")').count(), 0, 'collection stub group hidden');
+  const search = page!.locator('input[aria-label="搜索插入内容"]');
+  await search.fill('分页');
+  const titles = await page!.locator('.insert-tile').evaluateAll((els) => els.map((el) => el.getAttribute('title')));
+  assert.ok(titles.length > 0 && titles.every((t) => (t || '').includes('分页')), 'filtered titles: ' + titles.join(','));
+  await search.fill('不存在的项目');
+  await page!.waitForSelector('.insert-empty', { timeout: 2000 });
+  await search.fill('');
+  for (const label of ['超薄', '薄型', '常规', '小标题']) {
+    await page!.locator('.insert-tile[title="' + label + '"]').first().click();
+    await page!.waitForTimeout(150);
+  }
+  await page!.waitForFunction(() => document.querySelectorAll('.editor-host .bn-block-outer[data-cw-line]').length === 4, undefined, { timeout: 3000 });
+  const styles = await page!.evaluate(() => [...document.querySelectorAll('.editor-host .bn-block-outer[data-cw-line]')].map((el) => {
+    const hr = el.querySelector('.bn-block-content[data-content-type="divider"] hr');
+    const cs = hr ? getComputedStyle(hr) : null;
+    return { line: (el as HTMLElement).dataset.cwLine, width: cs?.borderTopWidth || '', marginTop: cs?.marginTop || '' };
+  }));
+  const byLine = Object.fromEntries(styles.map((s) => [s.line, s]));
+  assert.deepEqual(Object.keys(byLine).sort(), ['heading', 'l', 'regular', 'xl']);
+  assert.equal(byLine.heading.width, '2px');
+  assert.equal(byLine.xl.marginTop, '10px');
+  assert.equal(byLine.l.marginTop, '16px');
+  await page!.waitForTimeout(1200);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const lines = saved.blocks.filter((b: any) => b.type === 'divider').map((b: any) => b.props?.cwLine);
+  assert.deepEqual(lines.sort(), ['heading', 'l', 'regular', 'xl']);
+  await page!.reload();
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(500);
+  const reloaded = await page!.locator('.editor-host .bn-block-outer[data-cw-line]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.cwLine));
+  assert.deepEqual(reloaded.sort(), ['heading', 'l', 'regular', 'xl']);
+});
