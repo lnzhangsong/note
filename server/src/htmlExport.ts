@@ -115,6 +115,7 @@ function renderBlock(block: Block, options: ExportOptions): string {
       const img = props.image ? `<img class="bookmark-image" src="${esc(props.image)}" alt="">` : '';
       return `<a class="bookmark" href="${esc(safeHref(props.url))}">${img}<span class="bookmark-text"><strong>${esc(props.title || props.url || '')}</strong>${desc ? `<span>${esc(desc)}</span>` : ''}${author ? `<em class="bookmark-author">${esc(author)}</em>` : ''}<small>${esc(props.siteName || props.url || '')}</small></span></a>${children}`;
     }
+    case 'group': return `<section class="group"><div class="group-label" style="margin:8px 0 4px;font-size:12px;color:#666;border-bottom:1px solid #ddd">组合</div>${children}</section>`;
     case 'math': return `<pre class="math">${esc(plainText(block.content))}</pre>${children}`;
     case 'mermaid': return `<pre class="mermaid">${esc(plainText(block.content))}</pre>${children}`;
     case 'table': return `${renderTable(block)}${children}`;

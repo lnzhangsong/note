@@ -248,6 +248,8 @@ const hostRef = useRef<HTMLDivElement>(null);
             else delete el.dataset.cwLayout;
             if (b?.type === 'codeBlock') el.dataset.cwCodeTheme = String(b?.props?.theme || 'auto');
             else if (el.dataset.cwCodeTheme) delete el.dataset.cwCodeTheme;
+            if (b?.type === 'group') el.dataset.cwGroupCollapsed = b?.props?.collapsed ? '1' : '0';
+            else if (el.dataset.cwGroupCollapsed) delete el.dataset.cwGroupCollapsed;
             if (b?.type === 'image') {
               const ratio = String(b?.props?.cwRatio || 'original');
               el.dataset.cwImageRatio = ratio;
@@ -747,6 +749,43 @@ const hostRef = useRef<HTMLDivElement>(null);
   };
   const activeImageRatio = blockMenu ? String((editor as any).getBlock?.(blockMenu.blockId)?.props?.cwRatio || 'original') : 'original';
   const activeImageCrop = blockMenu ? String((editor as any).getBlock?.(blockMenu.blockId)?.props?.cwCrop || 'center') : 'center';
+  const cloneBlockForGroup = (source: any): any => {
+    const out: any = { type: source.type, props: { ...(source.props || {}) } };
+    if (source.content !== undefined) out.content = typeof source.content === 'object' ? JSON.parse(JSON.stringify(source.content)) : source.content;
+    if (Array.isArray(source.children) && source.children.length) out.children = source.children.map(cloneBlockForGroup);
+    return out;
+  };
+  const groupSelectedBlocks = () => {
+    if (!blockMenu) return;
+    try {
+      const selection = (editor as any).getSelection?.();
+      let blocks: any[] = Array.isArray(selection?.blocks) ? [...selection.blocks] : [];
+      if (blocks.length < 2) {
+        const current = (editor as any).getBlock?.(blockMenu.blockId);
+        const next = (editor as any).getNextBlock?.(blockMenu.blockId);
+        blocks = [current, next].filter(Boolean);
+      }
+      if (blocks.length >= 2) {
+        const parentId = (editor as any).getParentBlock?.(blocks[0].id)?.id || '';
+        blocks = blocks.filter((b: any) => (((editor as any).getParentBlock?.(b.id)?.id || '') === parentId));
+      }
+      if (blocks.length < 2) return;
+      (editor as any).replaceBlocks(blocks.map((b: any) => b.id), [{ type: 'group', props: { collapsed: false }, children: blocks.map(cloneBlockForGroup) }]);
+    } catch { /* ignore */ }
+    setBlockMenu(null); setBlockMenuMode('root');
+  };
+  const ungroupBlock = () => {
+    if (!blockMenu) return;
+    try {
+      const block = (editor as any).getBlock?.(blockMenu.blockId);
+      if (block?.type === 'group') {
+        const children = Array.isArray(block.children) ? block.children : [];
+        if (children.length) (editor as any).replaceBlocks([block.id], children.map(cloneBlockForGroup));
+        else (editor as any).removeBlocks([block]);
+      }
+    } catch { /* ignore */ }
+    setBlockMenu(null); setBlockMenuMode('root');
+  };
   const clearImageDrop = () => { document.querySelectorAll('.cw-image-drop-before, .cw-image-drop-after').forEach((el) => el.classList.remove('cw-image-drop-before', 'cw-image-drop-after')); };
   const onEditorDragStartCapture = (e: ReactDragEvent<HTMLDivElement>) => {
     const img = (e.target as HTMLElement).closest?.('img.bn-visual-media') as HTMLImageElement | null;
@@ -810,6 +849,14 @@ const hostRef = useRef<HTMLDivElement>(null);
       activeCellBg = String(ext?.getHandleColors?.({ ...cellTarget, axis: cellColorAxis })?.backgroundColor || 'default');
       activeRowHeader = Boolean(ext?.getHeaderAtHandle?.({ ...cellTarget, axis: 'row' }));
       activeColHeader = Boolean(ext?.getHeaderAtHandle?.({ ...cellTarget, axis: 'column' }));
+    } catch { /* ignore */ }
+  }
+  let groupUsesSelection = false;
+  let canGroupBlock = false;
+  if (blockMenu && blockMenuType !== 'group') {
+    try {
+      groupUsesSelection = ((editor as any).getSelection?.()?.blocks?.length || 0) >= 2;
+      canGroupBlock = groupUsesSelection || Boolean((editor as any).getNextBlock?.(blockMenu.blockId));
     } catch { /* ignore */ }
   }
   return (
@@ -963,6 +1010,11 @@ const hostRef = useRef<HTMLDivElement>(null);
               {blockMenuType === 'image' ? <button className='cw-code-menu-item' onClick={() => setBlockMenuMode('crop')}>比例与裁剪…</button> : null}
               {['paragraph', 'heading', 'bulletListItem', 'numberedListItem', 'checkListItem', 'toggleListItem', 'quote'].includes(blockMenuType) ? (
                 <button className='cw-code-menu-item' onClick={() => setBlockMenuMode('convert')}>转换为…</button>
+              ) : null}
+              {blockMenuType === 'group' ? (
+                <button className='cw-code-menu-item' onClick={ungroupBlock}>取消组合</button>
+              ) : canGroupBlock ? (
+                <button className='cw-code-menu-item' onClick={groupSelectedBlocks}>{groupUsesSelection ? '组合选中块' : '与下方块组合'}</button>
               ) : null}
               <div className='cw-code-menu-sep' />
               <button className='cw-code-menu-item cw-code-menu-danger' onClick={() => void runBlockCommand('delete')}>删除</button>

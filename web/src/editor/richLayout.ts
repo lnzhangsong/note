@@ -18,6 +18,10 @@ export function observeRichLayout(rootEl: HTMLElement, getBlocks?: () => any[]):
     if (getBlocks) {
       const apply = (blocks: any[]) => {
         for (const b of blocks || []) {
+          if (b?.type === 'group' && b?.id) {
+            const el = rootEl.querySelector<HTMLElement>('.bn-block-outer[data-id="' + (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(b.id) : b.id) + '"]');
+            if (el) el.dataset.cwGroupCollapsed = b?.props?.collapsed ? '1' : '0';
+          }
           if (b?.type === 'image' && b?.id) {
             const el = rootEl.querySelector<HTMLElement>('.bn-block-outer[data-id="' + (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(b.id) : b.id) + '"]');
             if (el) {

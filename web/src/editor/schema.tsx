@@ -41,6 +41,24 @@ export const CaptionBlock = createReactBlockSpec(
   },
 );
 
+/* ---------------- Group ---------------- */
+export const GroupBlock = createReactBlockSpec(
+  { type: 'group', propSchema: { collapsed: { default: false } }, content: 'none' },
+  {
+    render: (props) => {
+      const collapsed = Boolean((props.block.props as any).collapsed);
+      return (
+        <div className='cw-group-head' contentEditable={false}>
+          <button type='button' className='cw-group-toggle' aria-label={collapsed ? '展开组合' : '收起组合'} aria-expanded={!collapsed} onClick={(e) => { e.preventDefault(); (props.editor as any).updateBlock(props.block, { props: { ...props.block.props, collapsed: !collapsed } }); }}>{collapsed ? '▸' : '▾'}</button>
+          <span className='cw-group-badge'>组合</span>
+          <span className='cw-group-count'>{(props.block as any).children?.length || 0} 个块</span>
+        </div>
+      );
+    },
+    toExternalHTML: () => <div className='group-label'>组合</div>,
+  },
+);
+
 /* ---------------- Math (KaTeX) ---------------- */
 function DiagramShell({ kind, source, placeholder, label, contentRef, children }: { kind: 'math' | 'mermaid'; source: string; placeholder: string; label: string; contentRef: any; children: ReactNode }) {
   const [editing, setEditing] = useState(() => !source.trim());
@@ -268,7 +286,7 @@ const codeBlockWithTheme = (() => {
 
 export const editorSchema = BlockNoteSchema.create({
   blockSpecs: withLayoutProps({
-    ...defaultBlockSpecs, image: imageBlockWithCrop, codeBlock: codeBlockWithTheme, pageBreak: createPageBreakBlockSpec(), callout: CalloutBlock(), caption: CaptionBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(),
+    ...defaultBlockSpecs, image: imageBlockWithCrop, codeBlock: codeBlockWithTheme, pageBreak: createPageBreakBlockSpec(), callout: CalloutBlock(), caption: CaptionBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(), group: GroupBlock(),
   }),
 });
 
