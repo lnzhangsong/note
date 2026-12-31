@@ -622,10 +622,22 @@ export default function App() {
         setQuickIndex(0);
         setQuickOpen((v) => !v);
       }
+      if (e.key === 'Escape') {
+        setSpaceMenuOpen(false);
+        setIconPickerOpen(false);
+        setFolderIconId(null);
+      }
+    };
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (spaceMenuOpen && !t.closest('.space-switch-wrap')) setSpaceMenuOpen(false);
+      if (iconPickerOpen && !t.closest('.icon-picker-wrap') && !t.closest('.info-row') && !t.closest('.emoji-pop')) setIconPickerOpen(false);
+      if (folderIconId && !t.closest('.folder-icon-pop') && !t.closest('button[title="更改图标"]')) setFolderIconId(null);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+    window.addEventListener('mousedown', onDown);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('mousedown', onDown); };
+  }, [spaceMenuOpen, iconPickerOpen, folderIconId]);
 
   useEffect(() => {
     if (!quickOpen) return;

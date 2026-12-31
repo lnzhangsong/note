@@ -1399,3 +1399,26 @@ html[data-theme='dark'] .gallery-search:focus-within { background: #323232; bord
 .cw-code-caption { position: absolute; }
 /* Disable pinch/double-tap zoom on touch surfaces */
 html, body { touch-action: pan-x pan-y; }
+
+/* ---- Interaction feel ---- */
+:root { --cw-ease: cubic-bezier(.2, .7, .2, 1); }
+:where(button, a, .doc-card, .insert-tile, .sb-folder-row, .quick-item, .menu-item) { transition: background-color .15s var(--cw-ease), color .15s var(--cw-ease), border-color .15s var(--cw-ease), box-shadow .15s var(--cw-ease), opacity .15s var(--cw-ease), scale .12s var(--cw-ease), transform .15s var(--cw-ease); }
+:where(.round-btn, .share-pill, .pill-btn, .ghost-btn, .gallery-add, .sb-row, .sb-doc-row, .sb-tag-row, .sb-folder-main, .mini-btn, .inspector-tab, .fmt-seg-btn, .seg-btn, .insert-tile, .cw-crop-option, .cw-code-menu-item, .sel-capsule button, .sel-more-menu button, .quick-item, .emoji-cell, .menu-item):not(:disabled):active { scale: .96; }
+.doc-card:active { scale: .988; }
+:where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--accent, #0a84ff); outline-offset: 2px; }
+:where(button, a, input, select, textarea):focus:not(:focus-visible) { outline: none; }
+@keyframes cw-pop-in { from { opacity: 0; translate: 0 -4px; scale: .985; } to { opacity: 1; translate: none; scale: none; } }
+@keyframes cw-rise-in { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: none; } }
+@keyframes cw-toast-in { from { opacity: 0; translate: 0 8px; scale: .98; } to { opacity: 1; translate: none; scale: none; } }
+@keyframes cw-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cw-slide-in { from { opacity: 0; translate: 8px 0; } to { opacity: 1; translate: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .space-menu, .menu, .emoji-pop, .folder-icon-pop, .sel-more-menu, .cw-code-menu, .cw-block-ctx, .cw-table-ctx, .cw-link-menu, .quick-panel, .modal, .cw-share-panel, .cw-table-picker, .cw-reminder-panel, .comment-composer, .reaction-picker { animation: cw-pop-in .14s var(--cw-ease); }
+  .modal-backdrop, .quick-backdrop, .cw-share-backdrop, .cw-table-backdrop, .cw-reminder-backdrop, .cw-lightbox { animation: cw-fade-in .16s ease; }
+  .sel-capsule { animation: cw-rise-in .16s var(--cw-ease); }
+  .toast { animation: cw-toast-in .2s var(--cw-ease); }
+  .side-panel { animation: cw-slide-in .18s var(--cw-ease); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *:not(.spin), *:not(.spin)::before, *:not(.spin)::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}

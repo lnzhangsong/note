@@ -1924,3 +1924,31 @@ test('code block overlays follow scroll without lag and page zoom is disabled', 
   assert.match(zoom.meta, /user-scalable=no/);
   assert.match(zoom.touch, /pan-x|pan-y/);
 });
+
+test('popovers close with Escape or outside click and menus animate in', async () => {
+  await page!.goto(base + '/');
+  await page!.waitForSelector('.sidebar', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  await page!.click('.space-switch');
+  await page!.waitForSelector('.space-menu', { timeout: 3000 });
+  const anim = await page!.evaluate(() => getComputedStyle(document.querySelector('.space-menu') as Element).animationName);
+  assert.equal(anim, 'cw-pop-in');
+  await page!.keyboard.press('Escape');
+  await page!.waitForSelector('.space-menu', { state: 'hidden', timeout: 2000 });
+  await page!.click('.space-switch');
+  await page!.waitForSelector('.space-menu', { timeout: 3000 });
+  await page!.click('.gallery-head');
+  await page!.waitForSelector('.space-menu', { state: 'hidden', timeout: 2000 });
+  const doc = await createDoc('E2E 弹层关闭', [], { icon: '😀' });
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.doc-icon-btn.big', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  await page!.click('.doc-icon-btn.big');
+  await page!.waitForSelector('.emoji-pop', { timeout: 3000 });
+  await page!.keyboard.press('Escape');
+  await page!.waitForSelector('.emoji-pop', { state: 'hidden', timeout: 2000 });
+  await page!.click('.doc-icon-btn.big');
+  await page!.waitForSelector('.emoji-pop', { timeout: 3000 });
+  await page!.click('.editor-body');
+  await page!.waitForSelector('.emoji-pop', { state: 'hidden', timeout: 2000 });
+});
