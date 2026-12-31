@@ -1370,3 +1370,30 @@ test('code blocks can schedule and fire an in-app reminder', async () => {
   await page!.locator('.cw-reminder-alert button').click();
   await page!.waitForSelector('.cw-reminder-alert', { state: 'hidden', timeout: 2000 });
 });
+
+test('math and Mermaid blocks toggle between source and preview', async () => {
+  const doc = await createDoc('E2E 公式预览切换', [
+    { id: 'e2e-togglemath', type: 'math', content: 'E = mc^2', children: [] },
+    { id: 'e2e-togglemermaid', type: 'mermaid', content: 'graph TD\n  A-->B', children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .cw-math-preview .katex', { timeout: 10000 });
+  await page!.waitForSelector('.editor-host .cw-mermaid-svg', { timeout: 10000 });
+  const displayOf = (selector: string) => page!.locator(selector).evaluate((el) => getComputedStyle(el).display);
+  assert.equal(await displayOf('.editor-host .cw-math .cw-math-source'), 'none');
+  assert.equal(await displayOf('.editor-host .cw-mermaid .cw-mermaid-source'), 'none');
+  assert.match(await page!.locator('.editor-host .cw-math .cw-diagram-toggle').innerText(), /编辑源码/);
+  await page!.locator('.editor-host .cw-math .cw-diagram-toggle').click();
+  assert.equal(await displayOf('.editor-host .cw-math .cw-math-source'), 'block');
+  assert.equal(await page!.locator('.editor-host .cw-math .cw-math-preview').count(), 0);
+  assert.match(await page!.locator('.editor-host .cw-math .cw-diagram-toggle').innerText(), /^预览$/);
+  await page!.locator('.editor-host .cw-math .cw-diagram-toggle').click();
+  await page!.waitForSelector('.editor-host .cw-math-preview .katex', { timeout: 3000 });
+  assert.equal(await displayOf('.editor-host .cw-math .cw-math-source'), 'none');
+  await page!.locator('.editor-host .cw-mermaid .cw-diagram-toggle').click();
+  assert.equal(await displayOf('.editor-host .cw-mermaid .cw-mermaid-source'), 'block');
+  assert.equal(await page!.locator('.editor-host .cw-mermaid .cw-mermaid-preview').count(), 0);
+  await page!.locator('.editor-host .cw-mermaid .cw-diagram-toggle').click();
+  await page!.waitForSelector('.editor-host .cw-mermaid-svg', { timeout: 10000 });
+  assert.equal(await displayOf('.editor-host .cw-mermaid .cw-mermaid-source'), 'none');
+});

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createReactBlockSpec } from '@blocknote/react';
 import { BlockNoteSchema, createPageBreakBlockSpec, defaultBlockSpecs, plainContentToString } from '@blocknote/core';
 import { SyntaxHighlightingExtension } from '@blocknote/core/extensions';
@@ -42,6 +42,19 @@ export const CaptionBlock = createReactBlockSpec(
 );
 
 /* ---------------- Math (KaTeX) ---------------- */
+function DiagramShell({ kind, source, placeholder, label, contentRef, children }: { kind: 'math' | 'mermaid'; source: string; placeholder: string; label: string; contentRef: any; children: ReactNode }) {
+  const [editing, setEditing] = useState(() => !source.trim());
+  return (
+    <div className={`cw-${kind} ${editing ? 'cw-diagram-editing' : 'cw-diagram-preview'}`} data-cw-diagram-mode={editing ? 'edit' : 'preview'}>
+      <div className='cw-diagram-bar' contentEditable={false}>
+        <span className='cw-diagram-label'>{label}</span>
+        <button type='button' className='cw-diagram-toggle' onClick={() => setEditing((value) => !value)}>{editing ? '预览' : '编辑源码'}</button>
+      </div>
+      <div className={`cw-${kind}-source${editing ? '' : ' cw-diagram-source-hidden'}`} ref={contentRef} data-placeholder={placeholder} />
+      {editing ? null : children}
+    </div>
+  );
+}
 function MathPreview({ source }: { source: string }) {
   const result = useMemo(() => {
     if (!source.trim()) return { html: '', error: '' };
@@ -58,10 +71,9 @@ export const MathBlock = createReactBlockSpec(
     render: (props) => {
       const source = plainContentToString(props.block.content as any) || '';
       return (
-        <div className='cw-math'>
-          <div className='cw-math-source' ref={props.contentRef} data-placeholder='输入 LaTeX，例如 E = mc^2' />
+        <DiagramShell kind='math' source={source} label='公式' placeholder='输入 LaTeX，例如 E = mc^2' contentRef={props.contentRef}>
           <MathPreview source={source} />
-        </div>
+        </DiagramShell>
       );
     },
     toExternalHTML: (props) => { const src = plainContentToString(props.block.content as any) || ''; return <pre>$$ {src} $$</pre>; },
@@ -100,10 +112,9 @@ export const MermaidBlock = createReactBlockSpec(
     render: (props) => {
       const code = plainContentToString(props.block.content as any) || '';
       return (
-        <div className='cw-mermaid'>
-          <div className='cw-mermaid-source' ref={props.contentRef} data-placeholder='输入 Mermaid，例如 graph TD; A-->B' />
+        <DiagramShell kind='mermaid' source={code} label='Mermaid' placeholder='输入 Mermaid，例如 graph TD; A-->B' contentRef={props.contentRef}>
           <MermaidPreview code={code} />
-        </div>
+        </DiagramShell>
       );
     },
     toExternalHTML: (props) => { const src = plainContentToString(props.block.content as any) || ''; return <pre>{'```mermaid\n' + src + '\n```'}</pre>; },
