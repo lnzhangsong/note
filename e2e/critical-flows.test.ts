@@ -1185,3 +1185,33 @@ test('dark theme pages keep table text readable', async () => {
     await page!.evaluate((v) => { if (v === null) localStorage.removeItem('cw-theme'); else localStorage.setItem('cw-theme', v); }, prevTheme);
   }
 });
+
+test('math and Mermaid blocks show explicit error states', async () => {
+  const doc = await createDoc('E2E 公式错误态', [
+    { id: 'e2e-mathbad', type: 'math', content: '\\frac{', children: [] },
+    { id: 'e2e-mermaidbad', type: 'mermaid', content: 'not a diagram', children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .cw-math-error', { timeout: 8000 });
+  assert.match(await page!.locator('.editor-host .cw-math-error').innerText(), /公式错误/);
+  await page!.waitForSelector('.editor-host .cw-mermaid-preview .cw-error', { timeout: 8000 });
+  assert.match(await page!.locator('.editor-host .cw-mermaid-preview .cw-error').innerText(), /Mermaid 语法错误/);
+});
+
+test('Mermaid previews use a light card on dark theme pages', async () => {
+  const prevTheme = await page!.evaluate(() => localStorage.getItem('cw-theme'));
+  const doc = await createDoc('E2E 深色 Mermaid 页', [
+    { id: 'e2e-darkmermaid', type: 'mermaid', content: 'graph TD\n  A-->B', children: [] },
+  ], { pageStyle: { 'page-bg': '#161616', 'doc-color': '#1f1f1f', 'text-color': '#e8e8e8' } });
+  try {
+    await page!.evaluate(() => localStorage.setItem('cw-theme', 'dark'));
+    await page!.goto(base + '/doc/' + doc.id);
+    await page!.reload();
+    await page!.waitForSelector('.editor-host .cw-mermaid-svg', { timeout: 10000 });
+    const bg = await page!.locator('.editor-host .cw-mermaid-svg').evaluate((el) => getComputedStyle(el).backgroundColor);
+    assert.equal(bg, 'rgb(255, 255, 255)');
+    assert.equal(await page!.locator('.editor-host .cw-mermaid-preview .cw-error').count(), 0);
+  } finally {
+    await page!.evaluate((v) => { if (v === null) localStorage.removeItem('cw-theme'); else localStorage.setItem('cw-theme', v); }, prevTheme);
+  }
+});

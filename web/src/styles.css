@@ -498,6 +498,13 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 /* Lightbox caption / alt editing */
 .cw-lightbox-panel img { max-height: 74vh; }
 
+/* Math and Mermaid on dark theme pages */
+html[data-theme='dark'] .doc-page.theme-page .cw-mermaid { background: #18181a; border-color: rgba(255, 255, 255, .1); color: #f0f0f2; }
+html[data-theme='dark'] .doc-page.theme-page .cw-mermaid-source { color: #a0a0a6; }
+html[data-theme='dark'] .doc-page.theme-page .cw-mermaid-source:empty::before { color: #77777d; }
+html[data-theme='dark'] .doc-page.theme-page .cw-mermaid-svg { background: #fff; color: #1d1d1f; padding: 10px; border-radius: 8px; }
+html[data-theme='dark'] .doc-page.theme-page .cw-error { color: #ff8a80; }
+
 /* Bookmark author row */
 .cw-bookmark-author { display: flex; align-items: center; gap: 6px; margin-top: 2px; min-width: 0; font-size: 12px; line-height: 1.4; color: #6b6b70; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cw-bookmark-author-avatar { width: 16px; height: 16px; border-radius: 50%; background: #e8e6e1; color: #5c5c61; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; font-size: 9.5px; font-weight: 600; }

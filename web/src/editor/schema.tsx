@@ -43,13 +43,14 @@ export const CaptionBlock = createReactBlockSpec(
 
 /* ---------------- Math (KaTeX) ---------------- */
 function MathPreview({ source }: { source: string }) {
-  const html = useMemo(() => {
-    if (!source.trim()) return '';
-    try { return katex.renderToString(source, { throwOnError: false, displayMode: true, strict: false }); }
-    catch (e: any) { return `<span class='cw-error'>公式错误：${String(e?.message || e)}</span>`; }
+  const result = useMemo(() => {
+    if (!source.trim()) return { html: '', error: '' };
+    try { return { html: katex.renderToString(source, { throwOnError: true, displayMode: true, strict: false }), error: '' }; }
+    catch (e: any) { return { html: '', error: String(e?.message || e).split('\n')[0].slice(0, 200) }; }
   }, [source]);
-  if (!html) return null;
-  return <div className='cw-math-preview' contentEditable={false} dangerouslySetInnerHTML={{ __html: html }} />;
+  if (result.error) return <div className='cw-error cw-math-error' contentEditable={false}>公式错误：{result.error}</div>;
+  if (!result.html) return null;
+  return <div className='cw-math-preview' contentEditable={false} dangerouslySetInnerHTML={{ __html: result.html }} />;
 }
 export const MathBlock = createReactBlockSpec(
   { type: 'math', propSchema: {}, content: 'plain' },
