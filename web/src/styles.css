@@ -1691,3 +1691,8 @@ html[data-theme='dark'] .app.doc-mode > .doc-topbar .share-pill { color: #e6e6e6
 .editor-host .bn-block-outer[data-cw-panel='single'] { padding-top: 10px; padding-bottom: 10px; }
 .editor-host .bn-block-outer[data-cw-panel] .bn-block-content[data-content-type='paragraph'] { line-height: 24px; }
 .editor-host .bn-block-content[data-text-color='purple'] { color: #121192; }
+
+/* Folder sidebar footer floats over the list (Craft): no divider, no reserved layout space, icons clustered left */
+.sidebar .sb-foot { position: absolute; left: 14px; bottom: 72px; right: auto; width: auto; display: flex; gap: 2px; padding: 0; border-top: none; background: transparent; z-index: 6; margin: 0; }
+.sidebar .sb-foot .ghost-btn { width: 34px; height: 32px; flex: 0 0 34px; padding: 0; }
+.sidebar .sb-scroll { padding-bottom: 88px; }
