@@ -1,7 +1,9 @@
 const PANEL_BG: Record<string, string> = { blue: '#ecf3fe', purple: '#edecff', gray: '#eeedf0', brown: '#f2e9df', red: '#ffe3e5', orange: '#ffead4', yellow: '#fff5cc', green: '#ebf7f7', pink: '#fde5ef' };
 
 /** Mark consecutive colored blocks and image blocks in an editor host (shared by the live editor and read-only previews). */
-export function observeRichLayout(rootEl: HTMLElement): () => void {
+const IMAGE_RATIOS: Record<string, number> = { '1:1': 1, '4:3': 4 / 3, '3:2': 3 / 2, '16:9': 16 / 9, '9:16': 9 / 16, '3:4': 3 / 4 };
+
+export function observeRichLayout(rootEl: HTMLElement, getBlocks?: () => any[]): () => void {
   const liveEditor = !!rootEl.closest('.editor-host');
   let raf = 0;
   const mark = () => {
@@ -13,6 +15,24 @@ export function observeRichLayout(rootEl: HTMLElement): () => void {
         if (img) img.setAttribute('draggable', 'false');
       }
     });
+    if (getBlocks) {
+      const apply = (blocks: any[]) => {
+        for (const b of blocks || []) {
+          if (b?.type === 'image' && b?.id) {
+            const el = rootEl.querySelector<HTMLElement>('.bn-block-outer[data-id="' + (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(b.id) : b.id) + '"]');
+            if (el) {
+              const ratio = String(b?.props?.cwRatio || 'original');
+              el.dataset.cwImageRatio = ratio;
+              el.dataset.cwImageCrop = String(b?.props?.cwCrop || 'center');
+              const wrapper = el.querySelector<HTMLElement>('.bn-file-block-content-wrapper');
+              if (wrapper && ratio !== 'original' && (!wrapper.style.width || wrapper.style.width === 'fit-content')) wrapper.style.width = '100%';
+            }
+          }
+          if (Array.isArray(b?.children)) apply(b.children);
+        }
+      };
+      apply(getBlocks() || []);
+    }
     rootEl.querySelectorAll<HTMLElement>('.bn-block-group').forEach((groupEl) => {
       let run: { outer: HTMLElement; color: string }[] = [];
       const flush = () => {
@@ -59,6 +79,8 @@ export function observeRichLayout(rootEl: HTMLElement): () => void {
         const available = groupWidth - 8 * (items.length - 1);
         if (available <= 80) return;
         const ars = items.map((o) => {
+          const preset = IMAGE_RATIOS[o.dataset.cwImageRatio || ''];
+          if (preset) return preset;
           const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
           return img && img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 4 / 3;
         });

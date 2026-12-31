@@ -1397,3 +1397,42 @@ test('math and Mermaid blocks toggle between source and preview', async () => {
   await page!.waitForSelector('.editor-host .cw-mermaid-svg', { timeout: 10000 });
   assert.equal(await displayOf('.editor-host .cw-mermaid .cw-mermaid-source'), 'none');
 });
+
+test('single image blocks support preset ratios and crop position', async () => {
+  const svg = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="#e66"/></svg>');
+  const doc = await createDoc('E2E 图片裁剪比例', [
+    { id: 'e2e-cropimg', type: 'image', props: { url: svg, name: 'crop.svg' }, children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-visual-media', { timeout: 10000 });
+  await page!.waitForTimeout(400);
+  await page!.locator('.editor-host .bn-visual-media').first().click({ button: 'right' });
+  await page!.waitForSelector('.cw-block-ctx', { timeout: 3000 });
+  await page!.locator('.cw-block-ctx button:has-text("比例与裁剪…")').click();
+  await page!.waitForSelector('.cw-block-ctx-crop', { timeout: 2000 });
+  await page!.locator('.cw-block-ctx-crop button:has-text("1:1")').click();
+  await page!.waitForTimeout(200);
+  const box = await page!.locator('.editor-host .bn-block-outer[data-id="e2e-cropimg"] .bn-file-block-content-wrapper').evaluate((el) => { const r = el.getBoundingClientRect(); return { width: r.width, height: r.height }; });
+  assert.ok(box.width > 50 && box.height > 50, 'crop box has size');
+  assert.ok(Math.abs(box.width / box.height - 1) < 0.05, '1:1 ratio applied: ' + JSON.stringify(box));
+  const imgStyle = await page!.locator('.editor-host .bn-block-outer[data-id="e2e-cropimg"] img.bn-visual-media').evaluate((el) => ({ fit: getComputedStyle(el).objectFit, position: getComputedStyle(el).objectPosition }));
+  assert.equal(imgStyle.fit, 'cover');
+  await page!.locator('.cw-block-ctx-crop button:has-text("顶部")').click();
+  await page!.waitForTimeout(150);
+  const pos = await page!.locator('.editor-host .bn-block-outer[data-id="e2e-cropimg"] img.bn-visual-media').evaluate((el) => getComputedStyle(el).objectPosition);
+  assert.match(pos, /50% 0%|center top/);
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const props = saved.blocks.find((b: any) => b.id === 'e2e-cropimg')?.props;
+  assert.equal(props.cwRatio, '1:1');
+  assert.equal(props.cwCrop, 'top');
+  await page!.keyboard.press('Escape');
+  await page!.reload();
+  await page!.waitForSelector('.editor-host .bn-block-outer[data-id="e2e-cropimg"] .bn-visual-media', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  const reloadedOuter = page!.locator('.editor-host .bn-block-outer[data-id="e2e-cropimg"]');
+  assert.equal(await reloadedOuter.getAttribute('data-cw-image-ratio'), '1:1');
+  assert.equal(await reloadedOuter.getAttribute('data-cw-image-crop'), 'top');
+  const box2 = await page!.locator('.editor-host .bn-block-outer[data-id="e2e-cropimg"] .bn-file-block-content-wrapper').evaluate((el) => { const r = el.getBoundingClientRect(); return { width: r.width, height: r.height }; });
+  assert.ok(Math.abs(box2.width / box2.height - 1) < 0.05, 'ratio persists after reload: ' + JSON.stringify(box2));
+});

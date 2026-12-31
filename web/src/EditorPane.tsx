@@ -52,7 +52,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [cellMenu, setCellMenu] = useState<{ x: number; y: number; blockId: string; rowIndex: number; columnIndex: number; canSplit: boolean } | null>(null);
   const [blockMenu, setBlockMenu] = useState<{ x: number; y: number; blockId: string } | null>(null);
   const [blockCopyTip, setBlockCopyTip] = useState<'text' | 'link' | 'block' | null>(null);
-  const [blockMenuMode, setBlockMenuMode] = useState<'root' | 'convert'>('root');
+  const [blockMenuMode, setBlockMenuMode] = useState<'root' | 'convert' | 'crop'>('root');
   const [blockMenuType, setBlockMenuType] = useState('');
   const [reminderEditor, setReminderEditor] = useState<{ blockId: string; title: string; value: string; hadReminder: boolean } | null>(null);
   const [reminderAlert, setReminderAlert] = useState<string | null>(null);
@@ -206,7 +206,7 @@ const hostRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const rootEl = document.querySelector('.editor-host') as HTMLElement | null;
     if (!rootEl) return;
-  const stopRich = observeRichLayout(rootEl);
+  const stopRich = observeRichLayout(rootEl, () => (editor.document as any[]) || []);
   return () => { stopRich(); };
   }, [editor]);
 
@@ -227,6 +227,23 @@ const hostRef = useRef<HTMLDivElement>(null);
             else delete el.dataset.cwLayout;
             if (b?.type === 'codeBlock') el.dataset.cwCodeTheme = String(b?.props?.theme || 'auto');
             else if (el.dataset.cwCodeTheme) delete el.dataset.cwCodeTheme;
+            if (b?.type === 'image') {
+              const ratio = String(b?.props?.cwRatio || 'original');
+              el.dataset.cwImageRatio = ratio;
+              el.dataset.cwImageCrop = String(b?.props?.cwCrop || 'center');
+              const wrapper = el.querySelector('.bn-file-block-content-wrapper') as HTMLElement | null;
+              if (wrapper) {
+                const currentWidth = wrapper.style.width;
+                if (ratio !== 'original' && (!currentWidth || currentWidth === 'fit-content')) wrapper.style.width = '100%';
+                else if (ratio === 'original' && currentWidth === '100%') {
+                  const width = Number(b?.props?.previewWidth);
+                  wrapper.style.width = Number.isFinite(width) && width > 0 ? width + 'px' : 'fit-content';
+                }
+              }
+            } else {
+              if (el.dataset.cwImageRatio) delete el.dataset.cwImageRatio;
+              if (el.dataset.cwImageCrop) delete el.dataset.cwImageCrop;
+            }
           }
         }
         if (Array.isArray(b?.children)) walk(b.children);
@@ -604,7 +621,7 @@ const hostRef = useRef<HTMLDivElement>(null);
     setBlockCopyTip(null);
     setBlockMenuMode('root');
     try { setBlockMenuType(String((editor as any).getBlock?.(blockId)?.type || '')); } catch { setBlockMenuType(''); }
-    setBlockMenu({ x: Math.min(window.innerWidth - 200, e.clientX), y: Math.min(window.innerHeight - 240, e.clientY), blockId });
+    setBlockMenu({ x: Math.min(window.innerWidth - 244, e.clientX), y: Math.min(window.innerHeight - 360, e.clientY), blockId });
   };
   const blockPlainText = (content: any): string => {
     if (typeof content === 'string') return content;
@@ -667,6 +684,15 @@ const hostRef = useRef<HTMLDivElement>(null);
     setBlockMenu(null);
     setBlockMenuMode('root');
   };
+  const setImageCropProp = (patch: { cwRatio?: string; cwCrop?: string }) => {
+    if (!blockMenu) return;
+    try {
+      const block = (editor as any).getBlock?.(blockMenu.blockId);
+      if (block?.type === 'image') (editor as any).updateBlock(block, { props: { ...block.props, ...patch } });
+    } catch { /* ignore */ }
+  };
+  const activeImageRatio = blockMenu ? String((editor as any).getBlock?.(blockMenu.blockId)?.props?.cwRatio || 'original') : 'original';
+  const activeImageCrop = blockMenu ? String((editor as any).getBlock?.(blockMenu.blockId)?.props?.cwCrop || 'center') : 'center';
   const clearImageDrop = () => { document.querySelectorAll('.cw-image-drop-before, .cw-image-drop-after').forEach((el) => el.classList.remove('cw-image-drop-before', 'cw-image-drop-after')); };
   const onEditorDragStartCapture = (e: ReactDragEvent<HTMLDivElement>) => {
     const img = (e.target as HTMLElement).closest?.('img.bn-visual-media') as HTMLImageElement | null;
@@ -779,8 +805,27 @@ const hostRef = useRef<HTMLDivElement>(null);
         </div>
       ) : null}
       {blockMenu ? (
-        <div className='cw-block-ctx' style={{ left: blockMenu.x, top: blockMenu.y }} onMouseDown={(e) => e.stopPropagation()}>
-          {blockMenuMode === 'convert' ? (
+        <div className={'cw-block-ctx' + (blockMenuMode === 'crop' ? ' cw-block-ctx-crop' : '')} style={{ left: blockMenu.x, top: blockMenu.y }} onMouseDown={(e) => e.stopPropagation()}>
+          {blockMenuMode === 'crop' ? (
+            <>
+              <div className='cw-block-ctx-title'>比例与裁剪</div>
+              <div className='cw-crop-label'>图片比例</div>
+              <div className='cw-crop-grid'>
+                {[['original', '原始'], ['1:1', '1:1'], ['4:3', '4:3'], ['3:2', '3:2'], ['16:9', '16:9'], ['9:16', '9:16'], ['3:4', '3:4']].map(([value, label]) => (
+                  <button key={value} type='button' className={'cw-crop-option' + (activeImageRatio === value ? ' cw-crop-option-active' : '')} onClick={() => setImageCropProp({ cwRatio: value })}>{label}</button>
+                ))}
+              </div>
+              <div className='cw-crop-label'>裁剪位置</div>
+              <div className='cw-crop-grid'>
+                {[['center', '居中'], ['top', '顶部'], ['bottom', '底部'], ['left', '左侧'], ['right', '右侧']].map(([value, label]) => (
+                  <button key={value} type='button' className={'cw-crop-option' + (activeImageCrop === value ? ' cw-crop-option-active' : '')} onClick={() => setImageCropProp({ cwCrop: value })}>{label}</button>
+                ))}
+              </div>
+              {activeImageRatio === 'original' ? <div className='cw-crop-hint'>选择比例后可调整裁剪位置</div> : null}
+              <div className='cw-code-menu-sep' />
+              <button className='cw-code-menu-item' onClick={() => setBlockMenuMode('root')}>返回</button>
+            </>
+          ) : blockMenuMode === 'convert' ? (
             <>
               <div className='cw-block-ctx-title'>转换为</div>
               <button className='cw-code-menu-item' onClick={() => convertBlock('paragraph')}>段落</button>
@@ -809,6 +854,7 @@ const hostRef = useRef<HTMLDivElement>(null);
               <button className='cw-code-menu-item' onClick={() => void runBlockCommand('copy-block')}>{blockCopyTip === 'block' ? '已复制块' : '复制块'}</button>
               <button className='cw-code-menu-item' onClick={() => void runBlockCommand('cut-block')}>剪切块</button>
               <button className='cw-code-menu-item' onClick={() => void runBlockCommand('duplicate')}>创建副本</button>
+              {blockMenuType === 'image' ? <button className='cw-code-menu-item' onClick={() => setBlockMenuMode('crop')}>比例与裁剪…</button> : null}
               {['paragraph', 'heading', 'bulletListItem', 'numberedListItem', 'checkListItem', 'toggleListItem', 'quote'].includes(blockMenuType) ? (
                 <button className='cw-code-menu-item' onClick={() => setBlockMenuMode('convert')}>转换为…</button>
               ) : null}

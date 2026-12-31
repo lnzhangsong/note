@@ -20,7 +20,7 @@ function ReadOnlyBlockEditor({ blocks, dark }: { blocks: any[]; dark: boolean })
   });
   useEffect(() => {
     const el = hostRef.current; if (!el) return;
-    return observeRichLayout(el);
+    return observeRichLayout(el, () => (editor.document as any[]) || []);
   }, [editor]);
   return (
     <div className='editor-host preview-editor-host' ref={hostRef}>

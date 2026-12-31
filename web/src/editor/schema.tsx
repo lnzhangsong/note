@@ -231,6 +231,20 @@ function withLayoutProps<T extends Record<string, any>>(specs: T): T {
   }
   return out as T;
 }
+const imageBlockWithCrop = (() => {
+  const base = defaultBlockSpecs.image as any;
+  return {
+    ...base,
+    config: {
+      ...base.config,
+      propSchema: {
+        ...base.config.propSchema,
+        cwRatio: { default: 'original', values: ['original', '1:1', '4:3', '3:2', '16:9', '9:16', '3:4'] },
+        cwCrop: { default: 'center', values: ['center', 'top', 'bottom', 'left', 'right'] },
+      },
+    },
+  };
+})();
 const codeBlockWithTheme = (() => {
   const base = defaultBlockSpecs.codeBlock as any;
   return {
@@ -254,7 +268,7 @@ const codeBlockWithTheme = (() => {
 
 export const editorSchema = BlockNoteSchema.create({
   blockSpecs: withLayoutProps({
-    ...defaultBlockSpecs, codeBlock: codeBlockWithTheme, pageBreak: createPageBreakBlockSpec(), callout: CalloutBlock(), caption: CaptionBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(),
+    ...defaultBlockSpecs, image: imageBlockWithCrop, codeBlock: codeBlockWithTheme, pageBreak: createPageBreakBlockSpec(), callout: CalloutBlock(), caption: CaptionBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(),
   }),
 });
 
