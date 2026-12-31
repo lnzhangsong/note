@@ -1430,3 +1430,9 @@ html, body { touch-action: pan-x pan-y; }
 .doc-topbar.scrolled .parent-back-btn:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
 .doc-topbar.scrolled .breadcrumb { color: inherit; opacity: .75; }
 .editor-scroll { scroll-padding-top: 72px; }
+
+/* Craft-style structure: topbar is its own row above the document scroll area (content never underlaps controls) */
+.topbar.doc-topbar { position: relative; left: auto; right: auto; top: auto; flex: 0 0 auto; background: var(--cw-topbar-bg, #fff); border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent); box-shadow: none; backdrop-filter: none; }
+.main.with-inspector .doc-topbar { right: auto; margin-right: 300px; }
+.doc-topbar.over-cover .breadcrumb.has-parent { display: inline-flex; color: inherit; }
+.doc-topbar.scrolled { background: var(--cw-topbar-bg, #fff); border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent); box-shadow: none; backdrop-filter: none; }
