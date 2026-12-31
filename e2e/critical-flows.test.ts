@@ -819,3 +819,57 @@ test('slash menu filters default items and supports /4x4 table sizing', async ()
   assert.equal(table?.content?.rows?.[0]?.cells?.length, 4);
   await page!.keyboard.press('Escape');
 });
+
+test('table column handles resize and persist column widths', async () => {
+  const doc = await createDoc('E2E 表格列宽', [
+    { id: 'e2e-col1', type: 'table', content: { type: 'tableContent', rows: [{ cells: ['A', 'B'] }, { cells: ['C', 'D'] }] }, children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host table', { timeout: 10000 });
+  await page!.locator('.editor-host table').scrollIntoViewIfNeeded();
+  await page!.waitForSelector('.cw-table-col-handle', { timeout: 5000 });
+  const before = await page!.evaluate(() => { const t = document.querySelector('.editor-host table'); return t ? Math.round(t.rows[0].cells[0].getBoundingClientRect().width) : 0; });
+  const box = await page!.locator('.cw-table-col-handle').first().boundingBox();
+  assert.ok(box, 'column handle box');
+  const x = box!.x + box!.width / 2; const y = box!.y + Math.min(60, box!.height / 2);
+  await page!.mouse.move(x, y); await page!.mouse.down(); await page!.mouse.move(x + 80, y, { steps: 6 }); await page!.mouse.up();
+  await page!.waitForFunction((prev) => { const t = document.querySelector('.editor-host table'); return t ? t.rows[0].cells[0].getBoundingClientRect().width > prev + 40 : false; }, before, { timeout: 3000 });
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const tableBlock = saved.blocks.find((b: any) => b.type === 'table');
+  assert.ok((tableBlock?.content?.columnWidths?.[0] || 0) > before + 40, 'column width saved: ' + JSON.stringify(tableBlock?.content?.columnWidths));
+  assert.equal(tableBlock?.content?.rows?.length, 2);
+  await page!.keyboard.press('Escape');
+});
+
+test('table cell context menu inserts and deletes rows and columns', async () => {
+  const doc = await createDoc('E2E 表格右键菜单', [
+    { id: 'e2e-ctx1', type: 'table', content: { type: 'tableContent', rows: [{ cells: ['A', 'B'] }, { cells: ['C', 'D'] }] }, children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host table', { timeout: 10000 });
+  await page!.locator('.editor-host table').scrollIntoViewIfNeeded();
+  await page!.waitForTimeout(300);
+  const dims = () => page!.evaluate(() => { const t = document.querySelector('.editor-host table'); return { rows: t?.rows.length || 0, cols: t?.rows[0]?.cells.length || 0 }; });
+  const openMenu = async () => { await page!.locator('.editor-host table td').first().click({ button: 'right' }); await page!.waitForSelector('.cw-table-ctx', { timeout: 3000 }); };
+  await openMenu();
+  assert.match(await page!.locator('.cw-table-ctx').innerText(), /在上方插入行/);
+  await page!.locator('.cw-table-ctx button:has-text("在下方插入行")').click();
+  await page!.waitForFunction(() => document.querySelector('.editor-host table')?.rows.length === 3, undefined, { timeout: 3000 });
+  await openMenu();
+  await page!.locator('.cw-table-ctx button:has-text("在右侧插入列")').click();
+  await page!.waitForFunction(() => document.querySelector('.editor-host table')?.rows[0]?.cells.length === 3, undefined, { timeout: 3000 });
+  await openMenu();
+  await page!.locator('.cw-table-ctx button:has-text("删除行")').click();
+  await page!.waitForFunction(() => document.querySelector('.editor-host table')?.rows.length === 2, undefined, { timeout: 3000 });
+  await openMenu();
+  await page!.locator('.cw-table-ctx button:has-text("删除列")').click();
+  await page!.waitForFunction(() => document.querySelector('.editor-host table')?.rows[0]?.cells.length === 2, undefined, { timeout: 3000 });
+  assert.deepEqual(await dims(), { rows: 2, cols: 2 });
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const tableBlock = saved.blocks.find((b: any) => b.type === 'table');
+  assert.equal(tableBlock?.content?.rows?.length, 2);
+  assert.equal(tableBlock?.content?.rows?.[0]?.cells?.length, 2);
+  await page!.keyboard.press('Escape');
+});

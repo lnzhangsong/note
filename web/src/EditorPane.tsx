@@ -11,6 +11,7 @@ import { editorSchema, editorExtensions, DocNavContext } from './editor/schema';
 import { observeRichLayout } from './editor/richLayout';
 import { CODE_LANGS, codeLabel } from './editor/codeLanguages';
 import { CodeBlockOverlay } from './editor/CodeBlockOverlay';
+import { TableColumnResizeOverlay } from './editor/TableColumnResizeOverlay';
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -48,6 +49,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [codeLinkCopied, setCodeLinkCopied] = useState(false);
   const [codeFullscreen, setCodeFullscreen] = useState<{ label: string; html: string; text: string } | null>(null);
   const [linkedRect, setLinkedRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
+  const [cellMenu, setCellMenu] = useState<{ x: number; y: number; blockId: string; rowIndex: number; columnIndex: number } | null>(null);
   const codeHideTimer = useRef<number | null>(null);
  const hostRef = useRef<HTMLDivElement>(null);
   const [revealed, setRevealed] = useState(false);
@@ -65,6 +67,16 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [lightbox]);
+  useEffect(() => {
+    if (!cellMenu) return;
+    const onDown = (ev: MouseEvent) => { if (!(ev.target as HTMLElement)?.closest?.('.cw-table-ctx')) setCellMenu(null); };
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setCellMenu(null); };
+    const onScroll = () => setCellMenu(null);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onScroll, true); };
+  }, [cellMenu]);
   useEffect(() => {
     if (!codeTip) return;
     const onDown = (ev: MouseEvent) => {
@@ -420,9 +432,37 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   };
   const toggleLightboxZoom = () => setLightbox((prev) => (prev ? { ...prev, zoomed: !prev.zoomed } : prev));
   const currentImage = lightbox?.items[lightbox.index] || null;
+  const runTableCellCommand = (command: 'row-before' | 'row-after' | 'row-delete' | 'col-before' | 'col-after' | 'col-delete') => {
+    if (!cellMenu) return;
+    try {
+      const ext = (editor as any).getExtension?.('table-behavior');
+      if (ext) {
+        const { blockId, rowIndex, columnIndex } = cellMenu;
+        if (command === 'row-before') ext.insertRow?.({ id: blockId, rowIndex, side: 'before' });
+        else if (command === 'row-after') ext.insertRow?.({ id: blockId, rowIndex, side: 'after' });
+        else if (command === 'row-delete') ext.deleteRow?.({ id: blockId, rowIndex });
+        else if (command === 'col-before') ext.insertColumn?.({ id: blockId, columnIndex, side: 'before' });
+        else if (command === 'col-after') ext.insertColumn?.({ id: blockId, columnIndex, side: 'after' });
+        else if (command === 'col-delete') ext.deleteColumn?.({ id: blockId, columnIndex });
+      }
+    } catch { /* ignore */ }
+    setCellMenu(null);
+  };
+  const onEditorContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const cell = (e.target as HTMLElement).closest?.('td, th') as HTMLTableCellElement | null;
+    if (!cell) return;
+    const row = cell.parentElement as HTMLTableRowElement | null;
+    const table = cell.closest('table');
+    const blockId = cell.closest('.bn-block-outer')?.getAttribute('data-id') || '';
+    if (!row || !table || !blockId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const columnIndex = Array.from(row.cells).slice(0, cell.cellIndex).reduce((n, c) => n + Math.max(1, c.colSpan || 1), 0);
+    setCellMenu({ x: Math.min(window.innerWidth - 200, e.clientX), y: Math.min(window.innerHeight - 240, e.clientY), blockId, rowIndex: row.rowIndex, columnIndex });
+  };
   return (
     <DocNavContext.Provider value={navValue}>
-      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onMouseMove={onEditorMouseMove} onMouseLeave={scheduleCodeHide} onDoubleClick={(e) => {
+      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onMouseMove={onEditorMouseMove} onMouseLeave={scheduleCodeHide} onContextMenu={onEditorContextMenu} onDoubleClick={(e) => {
         const img = (e.target as HTMLElement).closest?.('img.bn-visual-media') as HTMLImageElement | null;
         if (!img) return;
         const imgs = Array.from(hostRef.current?.querySelectorAll('img.bn-visual-media') || []) as HTMLImageElement[];
@@ -441,6 +481,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
           <SuggestionMenuController triggerCharacter='/' getItems={getSlashItems} shouldOpen={(tr: any) => !tr.selection.$from.parent.type.isInGroup('tableContent')} />
         </BlockNoteView>
         <CodeBlockOverlay hostRef={hostRef} />
+        <TableColumnResizeOverlay hostRef={hostRef} editor={editor} />
         {linkedRect ? <div className='cw-block-linked-ring' style={{ top: linkedRect.top, left: linkedRect.left, width: linkedRect.width, height: linkedRect.height }} /> : null}
       </div>
       {linkMenu ? (
@@ -458,6 +499,17 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
               <button className='cw-link-edit-btn cw-link-remove' onClick={removeLink}>移除链接</button>
             </>
           )}
+        </div>
+      ) : null}
+      {cellMenu ? (
+        <div className='cw-table-ctx' style={{ left: cellMenu.x, top: cellMenu.y }} onMouseDown={(e) => e.stopPropagation()}>
+          <button className='cw-code-menu-item' onClick={() => runTableCellCommand('row-before')}>在上方插入行</button>
+          <button className='cw-code-menu-item' onClick={() => runTableCellCommand('row-after')}>在下方插入行</button>
+          <button className='cw-code-menu-item' onClick={() => runTableCellCommand('row-delete')}>删除行</button>
+          <div className='cw-code-menu-sep' />
+          <button className='cw-code-menu-item' onClick={() => runTableCellCommand('col-before')}>在左侧插入列</button>
+          <button className='cw-code-menu-item' onClick={() => runTableCellCommand('col-after')}>在右侧插入列</button>
+          <button className='cw-code-menu-item' onClick={() => runTableCellCommand('col-delete')}>删除列</button>
         </div>
       ) : null}
       {lightbox && currentImage ? (
