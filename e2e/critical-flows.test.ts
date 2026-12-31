@@ -1436,3 +1436,22 @@ test('single image blocks support preset ratios and crop position', async () => 
   const box2 = await page!.locator('.editor-host .bn-block-outer[data-id="e2e-cropimg"] .bn-file-block-content-wrapper').evaluate((el) => { const r = el.getBoundingClientRect(); return { width: r.width, height: r.height }; });
   assert.ok(Math.abs(box2.width / box2.height - 1) < 0.05, 'ratio persists after reload: ' + JSON.stringify(box2));
 });
+
+test('hovering a block reveals a block actions menu button', async () => {
+  const doc = await createDoc('E2E 块悬停菜单', [
+    { id: 'e2e-hoverblk', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'hover me', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  const paragraph = page!.locator('.editor-host .bn-block-content[data-content-type="paragraph"] .bn-inline-content').first();
+  await paragraph.hover();
+  await page!.waitForSelector('.cw-block-hover-btn', { timeout: 3000 });
+  assert.equal(await page!.locator('.cw-block-hover-btn').getAttribute('aria-label'), '块操作菜单');
+  await page!.locator('.cw-block-hover-btn').click();
+  await page!.waitForSelector('.cw-block-ctx', { timeout: 3000 });
+  const menu = await page!.locator('.cw-block-ctx').innerText();
+  for (const item of ['复制文本', '创建副本', '转换为…', '删除']) assert.ok(menu.includes(item), 'hover menu missing ' + item);
+  await page!.keyboard.press('Escape');
+  await page!.waitForSelector('.cw-block-ctx', { state: 'hidden', timeout: 2000 });
+});

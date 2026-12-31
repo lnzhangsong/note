@@ -51,6 +51,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [linkedRect, setLinkedRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const [cellMenu, setCellMenu] = useState<{ x: number; y: number; blockId: string; rowIndex: number; columnIndex: number; canSplit: boolean } | null>(null);
   const [blockMenu, setBlockMenu] = useState<{ x: number; y: number; blockId: string } | null>(null);
+  const [blockHover, setBlockHover] = useState<{ blockId: string; x: number; y: number } | null>(null);
   const [blockCopyTip, setBlockCopyTip] = useState<'text' | 'link' | 'block' | null>(null);
   const [blockMenuMode, setBlockMenuMode] = useState<'root' | 'convert' | 'crop'>('root');
   const [blockMenuType, setBlockMenuType] = useState('');
@@ -210,6 +211,11 @@ const hostRef = useRef<HTMLDivElement>(null);
   return () => { stopRich(); };
   }, [editor]);
 
+  useEffect(() => {
+    const clearHover = () => setBlockHover(null);
+    window.addEventListener('scroll', clearHover, true);
+    return () => window.removeEventListener('scroll', clearHover, true);
+  }, []);
   const timer = useRef<number | null>(null);
   const pending = useRef<any[] | null>(null);
   const saveRef = useRef(saveBlocks);
@@ -389,7 +395,20 @@ const hostRef = useRef<HTMLDivElement>(null);
     return all.filter((item) => [item.title, item.subtext || '', ...(item.aliases || [])].join(' ').toLowerCase().includes(lower));
   };
   const scheduleCodeHide = () => { cancelCodeHide(); codeHideTimer.current = window.setTimeout(() => { setCodeMenuOpen(false); setCodeTip(null); }, 260); };
+  const updateBlockHover = (target: HTMLElement) => {
+    if (target.closest?.('.cw-block-hover-btn, .cw-block-ctx, .cw-code-toolbar, .cw-code-menu, .cw-code-fs, .cw-lightbox, .cw-reminder-backdrop, .cw-crop-option')) return;
+    const outer = target.closest?.('.bn-block-outer') as HTMLElement | null;
+    const content = outer?.querySelector(':scope > .bn-block > .bn-block-content') as HTMLElement | null;
+    const blockId = outer?.getAttribute('data-id') || '';
+    if (!outer || !content || !blockId || content.getAttribute('data-content-type') === 'codeBlock') { setBlockHover(null); return; }
+    const rect = outer.getBoundingClientRect();
+    const x = Math.min(window.innerWidth - 36, Math.max(8, rect.right + 6));
+    const y = Math.round(rect.top + 2);
+    setBlockHover((prev) => (prev && prev.blockId === blockId && Math.abs(prev.x - x) < 1 && Math.abs(prev.y - y) < 1 ? prev : { blockId, x, y }));
+  };
+  const onEditorMouseLeave = () => { scheduleCodeHide(); setBlockHover(null); };
   const onEditorMouseMove = (e: ReactMouseEvent<HTMLDivElement>) => {
+    updateBlockHover(e.target as HTMLElement);
     const content = (e.target as HTMLElement).closest?.('.bn-block-content[data-content-type="codeBlock"]') as HTMLElement | null;
     if (!content) return;
     const outer = content.closest('.bn-block-outer') as HTMLElement | null;
@@ -748,7 +767,7 @@ const hostRef = useRef<HTMLDivElement>(null);
   };
   return (
     <DocNavContext.Provider value={navValue}>
-      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onMouseMove={onEditorMouseMove} onMouseLeave={scheduleCodeHide} onMouseDownCapture={onEditorMouseDownCapture} onContextMenu={onEditorContextMenu} onDragStartCapture={onEditorDragStartCapture} onDragOverCapture={onEditorDragOverCapture} onDropCapture={onEditorDropCapture} onDragEnd={onEditorDragEnd} onDoubleClick={(e) => {
+      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onMouseMove={onEditorMouseMove} onMouseLeave={onEditorMouseLeave} onMouseDownCapture={onEditorMouseDownCapture} onContextMenu={onEditorContextMenu} onDragStartCapture={onEditorDragStartCapture} onDragOverCapture={onEditorDragOverCapture} onDropCapture={onEditorDropCapture} onDragEnd={onEditorDragEnd} onDoubleClick={(e) => {
         const img = (e.target as HTMLElement).closest?.('img.bn-visual-media') as HTMLImageElement | null;
         if (!img) return;
         const imgs = Array.from(hostRef.current?.querySelectorAll('img.bn-visual-media') || []) as HTMLImageElement[];
@@ -766,6 +785,18 @@ const hostRef = useRef<HTMLDivElement>(null);
           <SuggestionMenuController triggerCharacter='@' getItems={getMentionItems} />
           <SuggestionMenuController triggerCharacter='/' getItems={getSlashItems} shouldOpen={(tr: any) => !tr.selection.$from.parent.type.isInGroup('tableContent')} />
         </BlockNoteView>
+        {blockHover && !blockMenu ? (
+          <button type='button' className='cw-block-hover-btn' style={{ left: blockHover.x, top: blockHover.y }} title='块操作菜单' aria-label='块操作菜单' onMouseDown={(e) => e.stopPropagation()} onClick={() => {
+            try {
+              const block = (editor as any).getBlock?.(blockHover.blockId);
+              setCellMenu(null);
+              setBlockCopyTip(null);
+              setBlockMenuMode('root');
+              setBlockMenuType(String(block?.type || ''));
+              setBlockMenu({ x: Math.max(8, blockHover.x - 226), y: Math.max(8, Math.min(window.innerHeight - 360, blockHover.y)), blockId: blockHover.blockId });
+            } catch { /* ignore */ }
+          }}><MoreHorizontal size={15} /></button>
+        ) : null}
         <CodeBlockOverlay hostRef={hostRef} />
         <TableColumnResizeOverlay hostRef={hostRef} editor={editor} />
         {linkedRect ? <div className='cw-block-linked-ring' style={{ top: linkedRect.top, left: linkedRect.left, width: linkedRect.width, height: linkedRect.height }} /> : null}

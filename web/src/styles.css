@@ -498,6 +498,11 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 /* Lightbox caption / alt editing */
 .cw-lightbox-panel img { max-height: 74vh; }
 
+/* Block hover actions */
+.cw-block-hover-btn { position: fixed; z-index: 240; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--muted); box-shadow: 0 1px 4px rgba(0, 0, 0, .1); cursor: pointer; }
+.cw-block-hover-btn:hover { color: var(--text); background: var(--hover, rgba(0, 0, 0, .05)); }
+html[data-theme='dark'] .cw-block-hover-btn:hover { background: rgba(255, 255, 255, .08); }
+
 /* Image crop submenu */
 .cw-block-ctx-crop { width: 232px; }
 .cw-crop-label { padding: 6px 8px 2px; font-size: 11px; color: var(--muted); }
