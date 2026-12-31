@@ -1215,3 +1215,48 @@ test('Mermaid previews use a light card on dark theme pages', async () => {
     await page!.evaluate((v) => { if (v === null) localStorage.removeItem('cw-theme'); else localStorage.setItem('cw-theme', v); }, prevTheme);
   }
 });
+
+test('block context menu copies text and duplicates a block', async () => {
+  const doc = await createDoc('E2E 块菜单复制', [
+    { id: 'e2e-copyblk', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'hello block', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  await context!.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {});
+  const first = page!.locator('.editor-host .bn-block-content[data-content-type="paragraph"] .bn-inline-content').first();
+  await first.click({ button: 'right' });
+  await page!.waitForSelector('.cw-block-ctx', { timeout: 3000 });
+  const text = await page!.locator('.cw-block-ctx').innerText();
+  for (const item of ['复制文本', '复制块链接', '创建副本']) assert.ok(text.includes(item), 'menu missing ' + item);
+  await page!.locator('.cw-block-ctx button:has-text("复制文本")').click();
+  const clip = await page!.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+  assert.equal(clip, 'hello block');
+  await page!.waitForSelector('.cw-block-ctx button:has-text("已复制文本")', { timeout: 2000 });
+  await page!.locator('.cw-block-ctx button:has-text("创建副本")').click();
+  await page!.waitForFunction(() => document.querySelectorAll('.editor-host .bn-block-content[data-content-type="paragraph"]').length === 2, undefined, { timeout: 3000 });
+  const texts = await page!.locator('.editor-host .bn-block-content[data-content-type="paragraph"] .bn-inline-content').allInnerTexts();
+  assert.deepEqual(texts.map((t) => t.trim()), ['hello block', 'hello block']);
+  await page!.keyboard.press('Escape');
+});
+
+test('single image blocks resize with handles and persist previewWidth', async () => {
+  const svg = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#4f8ff7"/></svg>');
+  const doc = await createDoc('E2E 单图缩放', [{ id: 'e2e-imgresize', type: 'image', props: { url: svg, name: 'photo.svg', caption: '' }, children: [] }]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-visual-media', { timeout: 10000 });
+  const img = page!.locator('.editor-host .bn-visual-media').first();
+  await img.scrollIntoViewIfNeeded(); await page!.waitForTimeout(300);
+  await img.hover();
+  await page!.waitForFunction(() => Array.from(document.querySelectorAll('.editor-host .bn-resize-handle')).some((el) => getComputedStyle(el).display !== 'none'), undefined, { timeout: 3000 });
+  const handles = await page!.locator('.editor-host .bn-resize-handle').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, display: getComputedStyle(el).display }; }).filter((h) => h.display !== 'none'));
+  const right = handles.sort((a, b) => b.x - a.x)[0];
+  assert.ok(right, 'right resize handle');
+  const beforeWidth = await img.evaluate((el) => el.getBoundingClientRect().width);
+  await page!.mouse.move(right.x, right.y); await page!.mouse.down(); await page!.mouse.move(right.x - 60, right.y, { steps: 6 }); await page!.mouse.up();
+  await page!.waitForFunction((prev) => { const im = document.querySelector('.editor-host .bn-visual-media'); return im ? im.getBoundingClientRect().width < prev - 30 : false; }, beforeWidth, { timeout: 3000 });
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const savedWidth = saved.blocks.find((b: any) => b.id === 'e2e-imgresize')?.props?.previewWidth;
+  assert.ok(typeof savedWidth === 'number' && savedWidth > 0 && savedWidth < beforeWidth, 'previewWidth persisted: ' + savedWidth + ' before ' + beforeWidth);
+});

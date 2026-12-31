@@ -51,6 +51,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [linkedRect, setLinkedRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const [cellMenu, setCellMenu] = useState<{ x: number; y: number; blockId: string; rowIndex: number; columnIndex: number; canSplit: boolean } | null>(null);
   const [blockMenu, setBlockMenu] = useState<{ x: number; y: number; blockId: string } | null>(null);
+  const [blockCopyTip, setBlockCopyTip] = useState<'text' | 'link' | null>(null);
   const codeHideTimer = useRef<number | null>(null);
 const hostRef = useRef<HTMLDivElement>(null);
   const dragImageRef = useRef<{ blockId: string; groupEl: Element } | null>(null);
@@ -527,18 +528,46 @@ const hostRef = useRef<HTMLDivElement>(null);
     e.preventDefault();
     e.stopPropagation();
     setCellMenu(null);
+    setBlockCopyTip(null);
     setBlockMenu({ x: Math.min(window.innerWidth - 200, e.clientX), y: Math.min(window.innerHeight - 240, e.clientY), blockId });
   };
-  const runBlockCommand = (command: 'paragraph-before' | 'paragraph-after' | 'move-up' | 'move-down' | 'delete') => {
+  const runBlockCommand = async (command: 'paragraph-before' | 'paragraph-after' | 'move-up' | 'move-down' | 'delete' | 'copy-text' | 'copy-link' | 'duplicate') => {
     if (!blockMenu) return;
+    const block = (editor as any).getBlock?.(blockMenu.blockId);
+    const flash = (kind: 'text' | 'link') => {
+      setBlockCopyTip(kind);
+      window.setTimeout(() => setBlockCopyTip((prev) => (prev === kind ? null : prev)), 1200);
+    };
     try {
-      const block = (editor as any).getBlock?.(blockMenu.blockId);
       if (block) {
+        if (command === 'copy-text') {
+          const collect = (content: any): string => {
+            if (typeof content === 'string') return content;
+            if (!Array.isArray(content)) return '';
+            return content.map((part: any) => (typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : collect(part?.content))).join('');
+          };
+          const ok = await copyPlainText(collect(block.content));
+          if (ok) flash('text');
+          return;
+        }
+        if (command === 'copy-link') {
+          const ok = await copyPlainText(window.location.origin + '/doc/' + encodeURIComponent(docId) + '#block-' + encodeURIComponent(blockMenu.blockId));
+          if (ok) flash('link');
+          return;
+        }
         if (command === 'paragraph-before' || command === 'paragraph-after') {
           (editor as any).insertBlocks([{ type: 'paragraph' }], block, command === 'paragraph-before' ? 'before' : 'after', { updateSelection: true });
         } else if (command === 'move-up') (editor as any).moveBlocksUp?.(blockMenu.blockId);
         else if (command === 'move-down') (editor as any).moveBlocksDown?.(blockMenu.blockId);
-        else if (command === 'delete') (editor as any).removeBlocks([block]);
+        else if (command === 'duplicate') {
+          const clone = (source: any): any => {
+            const out: any = { type: source.type, props: { ...(source.props || {}) } };
+            if (source.content !== undefined) out.content = typeof source.content === 'object' ? JSON.parse(JSON.stringify(source.content)) : source.content;
+            if (Array.isArray(source.children) && source.children.length) out.children = source.children.map(clone);
+            return out;
+          };
+          (editor as any).insertBlocks([clone(block)], block, 'after', { updateSelection: true });
+        } else if (command === 'delete') (editor as any).removeBlocks([block]);
       }
     } catch { /* ignore */ }
     setBlockMenu(null);
@@ -659,10 +688,14 @@ const hostRef = useRef<HTMLDivElement>(null);
           <button className='cw-code-menu-item' onClick={() => runBlockCommand('paragraph-before')}>在上方插入段落</button>
           <button className='cw-code-menu-item' onClick={() => runBlockCommand('paragraph-after')}>在下方插入段落</button>
           <div className='cw-code-menu-sep' />
-          <button className='cw-code-menu-item' onClick={() => runBlockCommand('move-up')}>上移</button>
-          <button className='cw-code-menu-item' onClick={() => runBlockCommand('move-down')}>下移</button>
+          <button className='cw-code-menu-item' onClick={() => void runBlockCommand('move-up')}>上移</button>
+          <button className='cw-code-menu-item' onClick={() => void runBlockCommand('move-down')}>下移</button>
           <div className='cw-code-menu-sep' />
-          <button className='cw-code-menu-item cw-code-menu-danger' onClick={() => runBlockCommand('delete')}>删除</button>
+          <button className='cw-code-menu-item' onClick={() => void runBlockCommand('copy-text')}>{blockCopyTip === 'text' ? '已复制文本' : '复制文本'}</button>
+          <button className='cw-code-menu-item' onClick={() => void runBlockCommand('copy-link')}>{blockCopyTip === 'link' ? '已复制块链接' : '复制块链接'}</button>
+          <button className='cw-code-menu-item' onClick={() => void runBlockCommand('duplicate')}>创建副本</button>
+          <div className='cw-code-menu-sep' />
+          <button className='cw-code-menu-item cw-code-menu-danger' onClick={() => void runBlockCommand('delete')}>删除</button>
         </div>
       ) : null}
       {lightbox && currentImage ? (
