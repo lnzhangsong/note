@@ -67,6 +67,7 @@ ensureColumn('documents', 'tags', "TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('documents', 'search_text', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('documents', 'page_style', "TEXT NOT NULL DEFAULT '{}'");
 ensureColumn('documents', 'annotations', "TEXT NOT NULL DEFAULT '[]'");
+ensureColumn('documents', 'table_styles', "TEXT NOT NULL DEFAULT '{}'");
 ensureColumn('documents', 'parent_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('documents', 'deleted_at', 'INTEGER NOT NULL DEFAULT 0');
 
@@ -166,10 +167,11 @@ function slimPreviewValue(v: any, depth: number): any {
   return out;
 }
 
-type DocOpts = { id?: string; spaceId?: string; folderId?: string; parentId?: string; cover?: string; tags?: string[]; isStarred?: boolean; pinned?: boolean; pageStyle?: Record<string, string> };
+type DocOpts = { id?: string; spaceId?: string; folderId?: string; parentId?: string; cover?: string; tags?: string[]; isStarred?: boolean; pinned?: boolean; pageStyle?: Record<string, string>; tableStyles?: Record<string, TableStyle> };
 type Annotation = { id: string; kind: 'comment' | 'reaction'; quote: string; blockId?: string; text?: string; emoji?: string; createdAt: number };
-type DocRow = { id: string; title: string; icon: string; cover: string; space_id: string; folder_id: string; is_starred: number; pinned: number; parent_id: string; tags: string; search_text: string; page_style: string; annotations?: string; blocks: string; created_at: number; updated_at: number; deleted_at?: number };
-type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; pageStyle: Record<string, string>; annotations: Annotation[]; blocks: any[]; createdAt: number; updatedAt: number };
+type TableStyle = { border?: string; stripe?: string; radius?: string };
+type DocRow = { id: string; title: string; icon: string; cover: string; space_id: string; folder_id: string; is_starred: number; pinned: number; parent_id: string; tags: string; search_text: string; page_style: string; annotations?: string; table_styles?: string; blocks: string; created_at: number; updated_at: number; deleted_at?: number };
+type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; pageStyle: Record<string, string>; annotations: Annotation[]; tableStyles: Record<string, TableStyle>; blocks: any[]; createdAt: number; updatedAt: number };
 
 function sanitizePageStyle(input: unknown): Record<string, string> {
   const out: Record<string, string> = {};
@@ -231,6 +233,27 @@ function sanitizeAnnotations(input: unknown): Annotation[] {
 function parseAnnotations(s: string | null | undefined): Annotation[] {
   try { return sanitizeAnnotations(JSON.parse(s || '[]')); } catch { return []; }
 }
+function sanitizeTableStyles(input: unknown): Record<string, TableStyle> {
+  const out: Record<string, TableStyle> = {};
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
+  let count = 0;
+  for (const [key, raw] of Object.entries(input as Record<string, unknown>)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const id = key.trim().slice(0, 80);
+    if (!id) continue;
+    const obj = raw as Record<string, unknown>;
+    const style: TableStyle = {};
+    if (['grid', 'rows', 'none'].includes(String(obj.border))) style.border = String(obj.border);
+    if (['off', 'on'].includes(String(obj.stripe))) style.stripe = String(obj.stripe);
+    if (['square', 'rounded'].includes(String(obj.radius))) style.radius = String(obj.radius);
+    if (Object.keys(style).length) { out[id] = style; count += 1; }
+    if (count >= 500) break;
+  }
+  return out;
+}
+function parseTableStyles(s: string | null | undefined): Record<string, TableStyle> {
+  try { return sanitizeTableStyles(JSON.parse(s || '{}')); } catch { return {}; }
+}
 
 function applyTemplateTheme(ps: Record<string, string>): Record<string, string> {
   const theme = String(ps['theme-id'] || '');
@@ -266,7 +289,7 @@ function rowToDoc(row: DocRow): Doc {
     spaceId: row.space_id || DEFAULT_SPACE_ID, folderId: row.folder_id || '', parentId: row.parent_id || '',
     deletedAt: row.deleted_at || 0,
     isStarred: Boolean(row.is_starred), pinned: Boolean(row.pinned), tags: parseTags(row.tags),
-    pageStyle: parsePageStyle(row.page_style), annotations: parseAnnotations(row.annotations), blocks, createdAt: row.created_at, updatedAt: row.updated_at,
+    pageStyle: parsePageStyle(row.page_style), annotations: parseAnnotations(row.annotations), tableStyles: parseTableStyles(row.table_styles), blocks, createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }
 
@@ -291,9 +314,10 @@ function insertDoc(title: string, blocks: any[], icon = '', opts: DocOpts = {}):
   const tags = normalizeTags(opts.tags || []);
   const search = blocksText(finalBlocks).slice(0, 200000);
   const pageStyle = sanitizePageStyle(opts.pageStyle || {});
-  db.prepare('INSERT INTO documents (id, title, icon, cover, space_id, folder_id, parent_id, is_starred, pinned, tags, search_text, page_style, blocks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(id, finalTitle, icon.slice(0, 24), opts.cover || '', spaceId, folderId, opts.parentId || '', opts.isStarred ? 1 : 0, opts.pinned ? 1 : 0, JSON.stringify(tags), search, JSON.stringify(pageStyle), JSON.stringify(finalBlocks), now, now);
-  return { id, title: finalTitle, icon: icon.slice(0, 24), cover: opts.cover || '', spaceId, folderId, parentId: opts.parentId || '', isStarred: Boolean(opts.isStarred), pinned: Boolean(opts.pinned), tags, pageStyle, annotations: [], blocks: finalBlocks, createdAt: now, updatedAt: now };
+  const tableStyles = sanitizeTableStyles(opts.tableStyles || {});
+  db.prepare('INSERT INTO documents (id, title, icon, cover, space_id, folder_id, parent_id, is_starred, pinned, tags, search_text, page_style, table_styles, blocks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(id, finalTitle, icon.slice(0, 24), opts.cover || '', spaceId, folderId, opts.parentId || '', opts.isStarred ? 1 : 0, opts.pinned ? 1 : 0, JSON.stringify(tags), search, JSON.stringify(pageStyle), JSON.stringify(tableStyles), JSON.stringify(finalBlocks), now, now);
+  return { id, title: finalTitle, icon: icon.slice(0, 24), cover: opts.cover || '', spaceId, folderId, parentId: opts.parentId || '', isStarred: Boolean(opts.isStarred), pinned: Boolean(opts.pinned), tags, pageStyle, annotations: [], tableStyles, blocks: finalBlocks, createdAt: now, updatedAt: now };
 }
 
 function cwBlockInlineText(b: any): string {
@@ -759,6 +783,7 @@ async function main() {
     if (Array.isArray(body.tags)) { sets.push('tags = ?'); values.push(JSON.stringify(normalizeTags(body.tags))); }
     if (body.pageStyle !== undefined) { sets.push('page_style = ?'); values.push(JSON.stringify(sanitizePageStyle(body.pageStyle))); }
     if (body.annotations !== undefined) { sets.push('annotations = ?'); values.push(JSON.stringify(sanitizeAnnotations(body.annotations))); }
+    if (body.tableStyles !== undefined) { sets.push('table_styles = ?'); values.push(JSON.stringify(sanitizeTableStyles(body.tableStyles))); }
     if (typeof body.spaceId === 'string' && spaceExists(body.spaceId)) { sets.push('space_id = ?'); values.push(body.spaceId); }
     if (typeof body.folderId === 'string' && (body.folderId === '' || folderExists(body.folderId))) { sets.push('folder_id = ?'); values.push(body.folderId); }
     if (Array.isArray(body.blocks)) { sets.push('blocks = ?'); values.push(JSON.stringify(body.blocks)); sets.push('search_text = ?'); values.push(blocksText(body.blocks).slice(0, 200000)); }
@@ -997,7 +1022,7 @@ async function main() {
         const parentId = isRoot ? '' : (idMap.get(r.parent_id) || '');
         const created = insertDoc(title, blocks, old.icon, {
           id: idMap.get(r.id), parentId, spaceId: old.spaceId, folderId: old.folderId,
-          cover: old.cover, tags: old.tags, isStarred: old.isStarred, pageStyle: old.pageStyle,
+          cover: old.cover, tags: old.tags, isStarred: old.isStarred, pageStyle: old.pageStyle, tableStyles: old.tableStyles,
         });
         if (isRoot) copiedRoot = created;
       }

@@ -18,7 +18,8 @@ type DocMeta = {
   pageStyle?: Record<string, string>; previewBlocks?: any[];
 };
 type Annotation = { id: string; kind: 'comment' | 'reaction'; quote: string; blockId?: string; text?: string; emoji?: string; createdAt: number };
-type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; pageStyle?: Record<string, string>; annotations?: Annotation[]; blocks: any[]; createdAt: number; updatedAt: number };
+type Doc = { id: string; title: string; icon: string; cover: string; spaceId: string; folderId: string; isStarred: boolean; pinned: boolean; parentId?: string; deletedAt?: number; tags: string[]; pageStyle?: Record<string, string>; annotations?: Annotation[]; tableStyles?: Record<string, { border?: string; stripe?: string; radius?: string }>; blocks: any[]; createdAt: number; updatedAt: number };
+const EMPTY_TABLE_STYLES: Record<string, { border?: string; stripe?: string; radius?: string }> = {};
 type InspectorTab = 'insert' | 'format' | 'style' | 'info' | 'comments';
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function highlightMatch(text: string, query: string): ReactNode {
@@ -1351,7 +1352,7 @@ export default function App() {
                 </div>
                 <div className='editor-body'>
                   {loadingDoc ? <div className='loading-doc'><Loader2 size={18} className='spin' /> 加载中…</div> : null}
-                  <Suspense fallback={<div className='loading-doc'><Loader2 size={18} className='spin' /> 加载编辑器…</div>}><EditorPane key={doc.id + ':' + editorEpoch} docId={doc.id} blocks={doc.blocks} saveBlocks={saveBlocks} onReady={handleReady} onStatus={handleStatus} onOpenDoc={openDocFromBlock} mentionDocs={mentionDocs} skipUnmountSaveRef={skipEditorFlushRef} /></Suspense>
+                  <Suspense fallback={<div className='loading-doc'><Loader2 size={18} className='spin' /> 加载编辑器…</div>}><EditorPane key={doc.id + ':' + editorEpoch} docId={doc.id} blocks={doc.blocks} saveBlocks={saveBlocks} onReady={handleReady} onStatus={handleStatus} onOpenDoc={openDocFromBlock} mentionDocs={mentionDocs} skipUnmountSaveRef={skipEditorFlushRef} tableStyles={doc.tableStyles || EMPTY_TABLE_STYLES} onTableStylesChange={(next) => void patchDoc(doc.id, { tableStyles: next })} /></Suspense>
                   {editorReady && backlinks.length > 0 ? (
                     <div className='backlinks'>
                       <div className='backlinks-title'>反向链接 · {backlinks.length}</div>

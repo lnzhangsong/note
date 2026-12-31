@@ -1702,3 +1702,59 @@ test('table cell colors use dark variants on dark pages', async () => {
   const reloaded = await page!.locator('.editor-host table td').first().evaluate((el) => getComputedStyle(el).backgroundColor);
   assert.equal(reloaded, 'rgb(42, 64, 88)');
 });
+
+test('table borders, stripes and radius can be styled and persist', async () => {
+  const doc = await createDoc('E2E 表格样式', [
+    { id: 'e2e-tblstyle1', type: 'table', content: { type: 'tableContent', rows: [{ cells: ['A', 'B'] }, { cells: ['C', 'D'] }, { cells: ['E', 'F'] }] }, children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host table', { timeout: 10000 });
+  await page!.locator('.editor-host table').scrollIntoViewIfNeeded();
+  await page!.waitForTimeout(300);
+  await page!.locator('.editor-host table td').first().click({ button: 'right' });
+  await page!.waitForSelector('.cw-table-ctx', { timeout: 3000 });
+  await page!.locator('.cw-table-ctx button:has-text("表格样式…")').click();
+  await page!.waitForSelector('.cw-table-ctx button:has-text("仅横线")', { timeout: 2000 });
+  await page!.locator('.cw-table-ctx button:has-text("仅横线")').click();
+  await page!.locator('.cw-table-ctx button:has-text("条纹行：关")').click();
+  await page!.locator('.cw-table-ctx button:has-text("直角")').click();
+  await page!.waitForTimeout(300);
+  const look = await page!.evaluate(() => {
+    const outer = document.querySelector('.editor-host .bn-block-outer[data-cw-table-border]') as HTMLElement | null;
+    const table = document.querySelector('.editor-host table') as HTMLTableElement | null;
+    const secondRowCell = table?.rows[1]?.cells[0];
+    const firstRowCell = table?.rows[0]?.cells[0];
+    const cs = (el: Element | null | undefined) => el ? getComputedStyle(el) : null;
+    return {
+      border: outer?.dataset.cwTableBorder, stripe: outer?.dataset.cwTableStripe, radius: outer?.dataset.cwTableRadius,
+      secondLeft: cs(secondRowCell)?.borderLeftColor, secondBg: cs(secondRowCell)?.backgroundColor,
+      firstLeft: cs(firstRowCell)?.borderLeftColor, tableRadius: cs(table)?.borderRadius,
+    };
+  });
+  assert.equal(look.border, 'rows');
+  assert.equal(look.stripe, 'on');
+  assert.equal(look.radius, 'rounded');
+  assert.equal(look.secondLeft, 'rgba(0, 0, 0, 0)');
+  assert.notEqual(look.secondBg, 'rgba(0, 0, 0, 0)');
+  assert.equal(look.tableRadius, '8px');
+  await page!.waitForTimeout(1200);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const style = saved.tableStyles?.['e2e-tblstyle1'];
+  assert.equal(style?.border, 'rows');
+  assert.equal(style?.stripe, 'on');
+  assert.equal(style?.radius, 'rounded');
+  await page!.keyboard.press('Escape');
+  await page!.reload();
+  await page!.waitForSelector('.editor-host table', { timeout: 10000 });
+  await page!.waitForTimeout(400);
+  const reloaded = await page!.evaluate(() => {
+    const outer = document.querySelector('.editor-host .bn-block-outer[data-cw-table-border]') as HTMLElement | null;
+    const table = document.querySelector('.editor-host table') as HTMLTableElement | null;
+    const cell = table?.rows[1]?.cells[0];
+    return { border: outer?.dataset.cwTableBorder, stripe: outer?.dataset.cwTableStripe, radius: outer?.dataset.cwTableRadius, secondBg: cell ? getComputedStyle(cell).backgroundColor : '' };
+  });
+  assert.equal(reloaded.border, 'rows');
+  assert.equal(reloaded.stripe, 'on');
+  assert.equal(reloaded.radius, 'rounded');
+  assert.notEqual(reloaded.secondBg, 'rgba(0, 0, 0, 0)');
+});

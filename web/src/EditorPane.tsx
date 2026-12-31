@@ -30,8 +30,8 @@ const TABLE_CELL_COLORS = [
   { value: 'pink', label: '粉色', hex: '#f4dfeb', dark: '#573047' },
 ];
 
-export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, mentionDocs, skipUnmountSaveRef }: {
-  docId: string; blocks: any[]; saveBlocks: (id: string, blocks: any[]) => Promise<void>; onReady: (editor: any) => void; onStatus: (s: SaveState) => void; onOpenDoc: (id: string) => void; mentionDocs: { id: string; title: string; icon: string }[]; skipUnmountSaveRef?: { current: boolean };
+export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, mentionDocs, skipUnmountSaveRef, tableStyles, onTableStylesChange }: {
+  docId: string; blocks: any[]; saveBlocks: (id: string, blocks: any[]) => Promise<void>; onReady: (editor: any) => void; onStatus: (s: SaveState) => void; onOpenDoc: (id: string) => void; mentionDocs: { id: string; title: string; icon: string }[]; skipUnmountSaveRef?: { current: boolean }; tableStyles?: Record<string, { border?: string; stripe?: string; radius?: string }>; onTableStylesChange?: (next: Record<string, { border?: string; stripe?: string; radius?: string }>) => void;
 }) {
   const linkClickRef = useRef<(ev: MouseEvent, ed: any) => boolean>(() => true);
   const editor = useCreateBlockNote({
@@ -63,7 +63,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [codeFullscreen, setCodeFullscreen] = useState<{ label: string; html: string; text: string } | null>(null);
   const [linkedRect, setLinkedRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const [cellMenu, setCellMenu] = useState<{ x: number; y: number; blockId: string; rowIndex: number; columnIndex: number; canSplit: boolean } | null>(null);
-  const [cellMenuMode, setCellMenuMode] = useState<'root' | 'style'>('root');
+  const [cellMenuMode, setCellMenuMode] = useState<'root' | 'style' | 'table'>('root');
   const [cellColorAxis, setCellColorAxis] = useState<'cell' | 'row' | 'column'>('cell');
   const [blockMenu, setBlockMenu] = useState<{ x: number; y: number; blockId: string } | null>(null);
   const [blockHover, setBlockHover] = useState<{ blockId: string; x: number; y: number } | null>(null);
@@ -235,6 +235,8 @@ const hostRef = useRef<HTMLDivElement>(null);
   const pending = useRef<any[] | null>(null);
   const saveRef = useRef(saveBlocks);
   saveRef.current = saveBlocks;
+  const tableStylesRef = useRef(tableStyles || {});
+  tableStylesRef.current = tableStyles || {};
   const syncLayoutDom = () => {
     const host = hostRef.current;
     if (!host) return;
@@ -250,6 +252,14 @@ const hostRef = useRef<HTMLDivElement>(null);
             else if (el.dataset.cwCodeTheme) delete el.dataset.cwCodeTheme;
             if (b?.type === 'group') el.dataset.cwGroupCollapsed = b?.props?.collapsed ? '1' : '0';
             else if (el.dataset.cwGroupCollapsed) delete el.dataset.cwGroupCollapsed;
+            if (b?.type === 'table') {
+              const style = tableStylesRef.current[b.id] || {};
+              el.dataset.cwTableBorder = String(style.border || 'grid');
+              el.dataset.cwTableStripe = String(style.stripe || 'off');
+              el.dataset.cwTableRadius = String(style.radius || 'square');
+            } else if (el.dataset.cwTableBorder) {
+              delete el.dataset.cwTableBorder; delete el.dataset.cwTableStripe; delete el.dataset.cwTableRadius;
+            }
             if (b?.type === 'image') {
               const ratio = String(b?.props?.cwRatio || 'original');
               el.dataset.cwImageRatio = ratio;
@@ -278,7 +288,7 @@ const hostRef = useRef<HTMLDivElement>(null);
     const timers = [0, 200, 600].map((ms) => window.setTimeout(syncLayoutDom, ms));
     return () => timers.forEach((t) => window.clearTimeout(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor]);
+  }, [editor, tableStyles]);
   useEffect(() => {
     return () => {
       if (timer.current) window.clearTimeout(timer.current);
@@ -649,6 +659,19 @@ const hostRef = useRef<HTMLDivElement>(null);
     } catch { /* ignore */ }
     setCellMenu((prev) => (prev ? { ...prev } : prev));
   };
+  const activeTableStyle = (() => {
+    const style = cellMenu ? (tableStyles || {})[cellMenu.blockId] || {} : {};
+    return { border: String(style.border || 'grid'), stripe: String(style.stripe || 'off'), radius: String(style.radius || 'square') };
+  })();
+  const setTableStyleProp = (patch: { border?: string; stripe?: string; radius?: string }) => {
+    if (!cellMenu) return;
+    const previous = (tableStyles || {})[cellMenu.blockId] || {};
+    const next = { ...(tableStyles || {}), [cellMenu.blockId]: { ...previous, ...patch } };
+    onTableStylesChange?.(next);
+    tableStylesRef.current = next;
+    window.requestAnimationFrame(syncLayoutDom);
+    setCellMenu((prev) => (prev ? { ...prev } : prev));
+  };
   const onEditorContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     const cell = target.closest?.('td, th') as HTMLTableCellElement | null;
@@ -916,7 +939,24 @@ const hostRef = useRef<HTMLDivElement>(null);
       ) : null}
       {cellMenu ? (
         <div className={'cw-table-ctx' + (cellMenuMode === 'style' ? ' cw-table-ctx-style' : '')} style={{ left: cellMenu.x, top: cellMenu.y }} onMouseDown={(e) => e.stopPropagation()}>
-          {cellMenuMode === 'style' ? (
+          {cellMenuMode === 'table' ? (
+            <>
+              <div className='cw-block-ctx-title'>表格样式</div>
+              <div className='cw-crop-label'>边框</div>
+              <div className='cw-table-axis'>
+                {[['grid', '网格'], ['rows', '仅横线'], ['none', '无边框']].map(([value, label]) => (
+                  <button key={value} type='button' className={'cw-crop-option' + (activeTableStyle.border === value ? ' cw-crop-option-active' : '')} onClick={() => setTableStyleProp({ border: value })}>{label}</button>
+                ))}
+              </div>
+              <div className='cw-crop-label'>样式</div>
+              <div className='cw-table-axis'>
+                <button type='button' className={'cw-crop-option' + (activeTableStyle.stripe === 'on' ? ' cw-crop-option-active' : '')} onClick={() => setTableStyleProp({ stripe: activeTableStyle.stripe === 'on' ? 'off' : 'on' })}>{activeTableStyle.stripe === 'on' ? '条纹行：开' : '条纹行：关'}</button>
+                <button type='button' className={'cw-crop-option' + (activeTableStyle.radius === 'rounded' ? ' cw-crop-option-active' : '')} onClick={() => setTableStyleProp({ radius: activeTableStyle.radius === 'rounded' ? 'square' : 'rounded' })}>{activeTableStyle.radius === 'rounded' ? '圆角' : '直角'}</button>
+              </div>
+              <div className='cw-code-menu-sep' />
+              <button className='cw-code-menu-item' onClick={() => setCellMenuMode('root')}>返回</button>
+            </>
+          ) : cellMenuMode === 'style' ? (
             <>
               <div className='cw-block-ctx-title'>单元格样式</div>
               <div className='cw-crop-label'>背景颜色</div>
@@ -955,6 +995,7 @@ const hostRef = useRef<HTMLDivElement>(null);
               ) : null}
               <div className='cw-code-menu-sep' />
               <button className='cw-code-menu-item' onClick={() => setCellMenuMode('style')}>单元格样式…</button>
+              <button className='cw-code-menu-item' onClick={() => setCellMenuMode('table')}>表格样式…</button>
             </>
           )}
         </div>
