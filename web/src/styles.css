@@ -498,6 +498,10 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 /* Lightbox caption / alt editing */
 .cw-lightbox-panel img { max-height: 74vh; }
 
+/* Block conversion submenu */
+.cw-block-ctx { max-height: min(480px, calc(100vh - 24px)); overflow-y: auto; }
+.cw-block-ctx-title { padding: 4px 8px 2px; font-size: 11px; color: var(--muted); }
+
 /* Math and Mermaid on dark theme pages */
 html[data-theme='dark'] .doc-page.theme-page .cw-mermaid { background: #18181a; border-color: rgba(255, 255, 255, .1); color: #f0f0f2; }
 html[data-theme='dark'] .doc-page.theme-page .cw-mermaid-source { color: #a0a0a6; }

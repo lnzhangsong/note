@@ -1260,3 +1260,27 @@ test('single image blocks resize with handles and persist previewWidth', async (
   const savedWidth = saved.blocks.find((b: any) => b.id === 'e2e-imgresize')?.props?.previewWidth;
   assert.ok(typeof savedWidth === 'number' && savedWidth > 0 && savedWidth < beforeWidth, 'previewWidth persisted: ' + savedWidth + ' before ' + beforeWidth);
 });
+
+test('block context menu converts a paragraph into a heading', async () => {
+  const doc = await createDoc('E2E 块转换', [
+    { id: 'e2e-conv1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'convert me', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  const first = page!.locator('.editor-host .bn-block-content[data-content-type="paragraph"] .bn-inline-content').first();
+  await first.click({ button: 'right' });
+  await page!.waitForSelector('.cw-block-ctx', { timeout: 3000 });
+  await page!.locator('.cw-block-ctx button:has-text("转换为…")').click();
+  await page!.waitForSelector('.cw-block-ctx-title', { timeout: 2000 });
+  assert.match(await page!.locator('.cw-block-ctx').innerText(), /标题 1/);
+  await page!.locator('.cw-block-ctx button:has-text("标题 1")').click();
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="heading"]', { timeout: 3000 });
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const block = saved.blocks.find((b: any) => b.id === 'e2e-conv1');
+  assert.equal(block?.type, 'heading');
+  assert.equal(block?.props?.level, 1);
+  assert.match(JSON.stringify(block?.content), /convert me/);
+  await page!.keyboard.press('Escape');
+});

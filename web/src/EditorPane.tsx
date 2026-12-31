@@ -52,6 +52,8 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [cellMenu, setCellMenu] = useState<{ x: number; y: number; blockId: string; rowIndex: number; columnIndex: number; canSplit: boolean } | null>(null);
   const [blockMenu, setBlockMenu] = useState<{ x: number; y: number; blockId: string } | null>(null);
   const [blockCopyTip, setBlockCopyTip] = useState<'text' | 'link' | null>(null);
+  const [blockMenuMode, setBlockMenuMode] = useState<'root' | 'convert'>('root');
+  const [blockMenuType, setBlockMenuType] = useState('');
   const codeHideTimer = useRef<number | null>(null);
 const hostRef = useRef<HTMLDivElement>(null);
   const dragImageRef = useRef<{ blockId: string; groupEl: Element } | null>(null);
@@ -529,6 +531,8 @@ const hostRef = useRef<HTMLDivElement>(null);
     e.stopPropagation();
     setCellMenu(null);
     setBlockCopyTip(null);
+    setBlockMenuMode('root');
+    try { setBlockMenuType(String((editor as any).getBlock?.(blockId)?.type || '')); } catch { setBlockMenuType(''); }
     setBlockMenu({ x: Math.min(window.innerWidth - 200, e.clientX), y: Math.min(window.innerHeight - 240, e.clientY), blockId });
   };
   const runBlockCommand = async (command: 'paragraph-before' | 'paragraph-after' | 'move-up' | 'move-down' | 'delete' | 'copy-text' | 'copy-link' | 'duplicate') => {
@@ -571,6 +575,15 @@ const hostRef = useRef<HTMLDivElement>(null);
       }
     } catch { /* ignore */ }
     setBlockMenu(null);
+  };
+  const convertBlock = (type: string, extraProps: Record<string, any> = {}) => {
+    if (!blockMenu) return;
+    try {
+      const block = (editor as any).getBlock?.(blockMenu.blockId);
+      if (block) (editor as any).updateBlock(block, { type, props: { ...block.props, ...extraProps } });
+    } catch { /* ignore */ }
+    setBlockMenu(null);
+    setBlockMenuMode('root');
   };
   const clearImageDrop = () => { document.querySelectorAll('.cw-image-drop-before, .cw-image-drop-after').forEach((el) => el.classList.remove('cw-image-drop-before', 'cw-image-drop-after')); };
   const onEditorDragStartCapture = (e: ReactDragEvent<HTMLDivElement>) => {
@@ -685,17 +698,40 @@ const hostRef = useRef<HTMLDivElement>(null);
       ) : null}
       {blockMenu ? (
         <div className='cw-block-ctx' style={{ left: blockMenu.x, top: blockMenu.y }} onMouseDown={(e) => e.stopPropagation()}>
-          <button className='cw-code-menu-item' onClick={() => runBlockCommand('paragraph-before')}>在上方插入段落</button>
-          <button className='cw-code-menu-item' onClick={() => runBlockCommand('paragraph-after')}>在下方插入段落</button>
-          <div className='cw-code-menu-sep' />
-          <button className='cw-code-menu-item' onClick={() => void runBlockCommand('move-up')}>上移</button>
-          <button className='cw-code-menu-item' onClick={() => void runBlockCommand('move-down')}>下移</button>
-          <div className='cw-code-menu-sep' />
-          <button className='cw-code-menu-item' onClick={() => void runBlockCommand('copy-text')}>{blockCopyTip === 'text' ? '已复制文本' : '复制文本'}</button>
-          <button className='cw-code-menu-item' onClick={() => void runBlockCommand('copy-link')}>{blockCopyTip === 'link' ? '已复制块链接' : '复制块链接'}</button>
-          <button className='cw-code-menu-item' onClick={() => void runBlockCommand('duplicate')}>创建副本</button>
-          <div className='cw-code-menu-sep' />
-          <button className='cw-code-menu-item cw-code-menu-danger' onClick={() => void runBlockCommand('delete')}>删除</button>
+          {blockMenuMode === 'convert' ? (
+            <>
+              <div className='cw-block-ctx-title'>转换为</div>
+              <button className='cw-code-menu-item' onClick={() => convertBlock('paragraph')}>段落</button>
+              <button className='cw-code-menu-item' onClick={() => convertBlock('heading', { level: 1 })}>标题 1</button>
+              <button className='cw-code-menu-item' onClick={() => convertBlock('heading', { level: 2 })}>标题 2</button>
+              <button className='cw-code-menu-item' onClick={() => convertBlock('heading', { level: 3 })}>标题 3</button>
+              <div className='cw-code-menu-sep' />
+              <button className='cw-code-menu-item' onClick={() => convertBlock('bulletListItem')}>项目符号列表</button>
+              <button className='cw-code-menu-item' onClick={() => convertBlock('numberedListItem')}>编号列表</button>
+              <button className='cw-code-menu-item' onClick={() => convertBlock('checkListItem')}>待办列表</button>
+              <button className='cw-code-menu-item' onClick={() => convertBlock('toggleListItem')}>折叠列表</button>
+              <button className='cw-code-menu-item' onClick={() => convertBlock('quote')}>引用</button>
+              <div className='cw-code-menu-sep' />
+              <button className='cw-code-menu-item' onClick={() => setBlockMenuMode('root')}>返回</button>
+            </>
+          ) : (
+            <>
+              <button className='cw-code-menu-item' onClick={() => void runBlockCommand('paragraph-before')}>在上方插入段落</button>
+              <button className='cw-code-menu-item' onClick={() => void runBlockCommand('paragraph-after')}>在下方插入段落</button>
+              <div className='cw-code-menu-sep' />
+              <button className='cw-code-menu-item' onClick={() => void runBlockCommand('move-up')}>上移</button>
+              <button className='cw-code-menu-item' onClick={() => void runBlockCommand('move-down')}>下移</button>
+              <div className='cw-code-menu-sep' />
+              <button className='cw-code-menu-item' onClick={() => void runBlockCommand('copy-text')}>{blockCopyTip === 'text' ? '已复制文本' : '复制文本'}</button>
+              <button className='cw-code-menu-item' onClick={() => void runBlockCommand('copy-link')}>{blockCopyTip === 'link' ? '已复制块链接' : '复制块链接'}</button>
+              <button className='cw-code-menu-item' onClick={() => void runBlockCommand('duplicate')}>创建副本</button>
+              {['paragraph', 'heading', 'bulletListItem', 'numberedListItem', 'checkListItem', 'toggleListItem', 'quote'].includes(blockMenuType) ? (
+                <button className='cw-code-menu-item' onClick={() => setBlockMenuMode('convert')}>转换为…</button>
+              ) : null}
+              <div className='cw-code-menu-sep' />
+              <button className='cw-code-menu-item cw-code-menu-danger' onClick={() => void runBlockCommand('delete')}>删除</button>
+            </>
+          )}
         </div>
       ) : null}
       {lightbox && currentImage ? (
