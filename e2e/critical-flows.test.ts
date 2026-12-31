@@ -1342,3 +1342,31 @@ test('block context menu copies and cuts blocks as markdown', async () => {
   assert.deepEqual(remaining.map((t) => t.trim()), ['stay here']);
   await page!.keyboard.press('Escape');
 });
+
+test('code blocks can schedule and fire an in-app reminder', async () => {
+  const doc = await createDoc('E2E 代码块提醒', [{ id: 'e2e-rem1', type: 'codeBlock', props: { language: 'javascript' }, content: [{ type: 'text', text: 'const reminder = 1;', styles: {} }], children: [] }]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="codeBlock"]', { timeout: 10000 });
+  await page!.waitForTimeout(400);
+  const block = page!.locator('.editor-host .bn-block-content[data-content-type="codeBlock"]').first();
+  await block.hover(); await page!.waitForSelector('.cw-code-toolbar', { timeout: 3000 });
+  await page!.click('.cw-code-more'); await page!.waitForSelector('.cw-code-menu', { timeout: 3000 });
+  await page!.getByRole('button', { name: '提醒我…', exact: true }).click();
+  await page!.waitForSelector('.cw-reminder-panel', { timeout: 3000 });
+  const value = await page!.evaluate(() => { const d = new Date(Date.now() + 6000); const pad = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; });
+  await page!.fill('.cw-reminder-panel input[type="datetime-local"]', value);
+  await page!.click('.cw-reminder-save');
+  await page!.waitForSelector('.cw-reminder-panel', { state: 'hidden', timeout: 3000 });
+  await page!.waitForTimeout(900);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.ok(saved.blocks.find((b: any) => b.id === 'e2e-rem1').props.reminder, 'reminder saved');
+  await page!.waitForSelector('.cw-reminder-alert', { timeout: 12000 });
+  const alertText = await page!.locator('.cw-reminder-alert').innerText();
+  assert.match(alertText, /提醒/);
+  assert.match(alertText, /JavaScript Code/);
+  await page!.waitForTimeout(1500);
+  const after = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.equal(after.blocks.find((b: any) => b.id === 'e2e-rem1').props.reminder, '');
+  await page!.locator('.cw-reminder-alert button').click();
+  await page!.waitForSelector('.cw-reminder-alert', { state: 'hidden', timeout: 2000 });
+});

@@ -54,6 +54,9 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [blockCopyTip, setBlockCopyTip] = useState<'text' | 'link' | 'block' | null>(null);
   const [blockMenuMode, setBlockMenuMode] = useState<'root' | 'convert'>('root');
   const [blockMenuType, setBlockMenuType] = useState('');
+  const [reminderEditor, setReminderEditor] = useState<{ blockId: string; title: string; value: string; hadReminder: boolean } | null>(null);
+  const [reminderAlert, setReminderAlert] = useState<string | null>(null);
+  const reminderTimersRef = useRef<number[]>([]);
   const codeHideTimer = useRef<number | null>(null);
 const hostRef = useRef<HTMLDivElement>(null);
   const dragImageRef = useRef<{ blockId: string; groupEl: Element } | null>(null);
@@ -469,6 +472,74 @@ const hostRef = useRef<HTMLDivElement>(null);
       setCodeMenuOpen(false);
     } catch { /* ignore */ }
   };
+  const reminderInputValue = (iso: string): string => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+  const clearReminderTimers = () => { reminderTimersRef.current.forEach((id) => window.clearTimeout(id)); reminderTimersRef.current = []; };
+  const reminderTitleFor = (block: any): string => {
+    const text = ((block?.content || []) as any[]).map((part) => part?.text || '').join('').trim().replace(/\s+/g, ' ');
+    return codeLabel(String(block?.props?.language || 'text')) + (text ? '：' + text.slice(0, 60) : '');
+  };
+  const scheduleReminders = () => {
+    clearReminderTimers();
+    const now = Date.now();
+    const walk = (blocks: any[]) => {
+      for (const b of blocks || []) {
+        if (b?.type === 'codeBlock' && b?.props?.reminder) {
+          const due = new Date(String(b.props.reminder)).getTime();
+          if (Number.isFinite(due) && due > now) {
+            const delay = due - now;
+            if (delay > 2147483000) {
+              reminderTimersRef.current.push(window.setTimeout(scheduleReminders, 2147483000));
+            } else {
+              const id = window.setTimeout(() => {
+                setReminderAlert('提醒：' + reminderTitleFor(b));
+                try {
+                  const latest = (editor as any).getBlock?.(b.id);
+                  if (latest && String(latest.props?.reminder || '') === String(b.props.reminder)) (editor as any).updateBlock(latest, { props: { ...latest.props, reminder: '' } });
+                } catch { /* ignore */ }
+                scheduleReminders();
+              }, delay);
+              reminderTimersRef.current.push(id);
+            }
+          }
+        }
+        if (Array.isArray(b?.children)) walk(b.children);
+      }
+    };
+    walk(((editor as any).document || []) as any[]);
+  };
+  const openReminderEditor = () => {
+    if (!codeTip) return;
+    try {
+      const block = (editor as any).getBlock?.(codeTip.blockId);
+      const iso = String(block?.props?.reminder || '');
+      setReminderEditor({ blockId: codeTip.blockId, title: codeLabel(codeTip.language), value: reminderInputValue(iso), hadReminder: !!iso });
+      setCodeMenuOpen(false);
+    } catch { /* ignore */ }
+  };
+  const saveReminder = (value: string) => {
+    if (!reminderEditor) return;
+    try {
+      const block = (editor as any).getBlock?.(reminderEditor.blockId);
+      if (block) {
+        let iso = '';
+        if (value) { const d = new Date(value); if (!Number.isNaN(d.getTime())) iso = d.toISOString(); }
+        (editor as any).updateBlock(block, { props: { ...block.props, reminder: iso } });
+      }
+    } catch { /* ignore */ }
+    setReminderEditor(null);
+    window.setTimeout(scheduleReminders, 0);
+  };
+  useEffect(() => {
+    scheduleReminders();
+    const timer = window.setTimeout(scheduleReminders, 500);
+    return () => { window.clearTimeout(timer); clearReminderTimers(); };
+  }, [editor]);
   const updateImageField = (field: 'caption' | 'name', value: string) => {
     if (!lightbox) return;
     const current = lightbox.items[lightbox.index];
@@ -800,6 +871,7 @@ const hostRef = useRef<HTMLDivElement>(null);
             <option value='light'>浅色</option>
             <option value='dark'>深色</option>
           </select></label>
+          <button className='cw-code-menu-item' onClick={openReminderEditor}>提醒我…</button>
           <button className='cw-code-menu-item' onClick={openCodeFullscreen}><Maximize2 size={14} /> 全屏模式</button>
           <button className='cw-code-menu-item' onClick={() => insertCodeSibling('before')}><ArrowUp size={14} /> 在上方插入区块</button>
           <button className='cw-code-menu-item' onClick={() => insertCodeSibling('after')}><ArrowDown size={14} /> 在下方插入区块</button>
@@ -807,6 +879,26 @@ const hostRef = useRef<HTMLDivElement>(null);
           <button className='cw-code-menu-item' onClick={() => void copyCodeBlockLink()}>{codeLinkCopied ? <Check size={14} /> : <Link2 size={14} />} {codeLinkCopied ? '已复制区块链接' : '复制区块链接'}</button>
           <div className='cw-code-menu-sep' />
           <button className='cw-code-menu-item cw-code-menu-danger' onClick={deleteCodeBlock}><Trash2 size={14} /> 删除</button>
+        </div>
+      ) : null}
+      {reminderEditor ? (
+        <div className='cw-reminder-backdrop' onClick={() => setReminderEditor(null)}>
+          <div className='cw-reminder-panel' role='dialog' aria-label='设置代码块提醒' onClick={(e) => e.stopPropagation()}>
+            <div className='cw-reminder-title'>提醒我</div>
+            <div className='cw-reminder-sub'>{reminderEditor.title}</div>
+            <input type='datetime-local' step={1} value={reminderEditor.value} onChange={(e) => setReminderEditor((prev) => (prev ? { ...prev, value: e.target.value } : prev))} onKeyDown={(e) => { if (e.key === 'Escape') setReminderEditor(null); }} />
+            <div className='cw-reminder-actions'>
+              {reminderEditor.hadReminder ? <button type='button' className='cw-reminder-clear' onClick={() => saveReminder('')}>清除提醒</button> : null}
+              <button type='button' onClick={() => setReminderEditor(null)}>取消</button>
+              <button type='button' className='cw-reminder-save' onClick={() => saveReminder(reminderEditor.value)}>保存提醒</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {reminderAlert ? (
+        <div className='cw-reminder-alert' role='alert'>
+          <span>{reminderAlert}</span>
+          <button type='button' onClick={() => setReminderAlert(null)}>关闭</button>
         </div>
       ) : null}
     </DocNavContext.Provider>

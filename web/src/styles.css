@@ -498,6 +498,20 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 /* Lightbox caption / alt editing */
 .cw-lightbox-panel img { max-height: 74vh; }
 
+/* Code block reminder dialog and banner */
+.cw-reminder-backdrop { position: fixed; inset: 0; z-index: 700; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .45); backdrop-filter: blur(4px); }
+.cw-reminder-panel { width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; border: 1px solid var(--border); background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
+.cw-reminder-title { font-size: 14px; font-weight: 600; }
+.cw-reminder-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-reminder-panel input { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: transparent; color: var(--text); font: inherit; }
+.cw-reminder-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.cw-reminder-actions button { border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text); padding: 6px 12px; font-size: 12px; cursor: pointer; }
+.cw-reminder-actions .cw-reminder-clear { margin-right: auto; color: #d14343; }
+.cw-reminder-actions .cw-reminder-save { background: var(--accent, #2f6fed); border-color: transparent; color: #fff; }
+.cw-reminder-alert { position: fixed; left: 50%; bottom: 86px; transform: translateX(-50%); z-index: 650; display: flex; align-items: center; gap: 12px; max-width: min(520px, 90vw); padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); color: var(--text); box-shadow: var(--shadow); font-size: 13px; }
+.cw-reminder-alert span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-reminder-alert button { border: none; background: transparent; color: var(--accent, #2f6fed); cursor: pointer; font-size: 12px; white-space: nowrap; }
+
 /* Block conversion submenu */
 .cw-block-ctx { max-height: min(480px, calc(100vh - 24px)); overflow-y: auto; }
 .cw-block-ctx-title { padding: 4px 8px 2px; font-size: 11px; color: var(--muted); }

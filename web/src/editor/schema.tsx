@@ -226,7 +226,7 @@ const codeBlockWithTheme = (() => {
     ...base,
     config: {
       ...base.config,
-      propSchema: { ...base.config.propSchema, theme: { default: 'auto' } },
+      propSchema: { ...base.config.propSchema, theme: { default: 'auto' }, reminder: { default: '' } },
     },
     implementation: {
       ...base.implementation,
