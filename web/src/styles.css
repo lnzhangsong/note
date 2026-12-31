@@ -1442,3 +1442,9 @@ html, body { touch-action: pan-x pan-y; }
 .tool-capsule .comment-count-badge { top: -1px; right: -1px; min-width: 14px; height: 14px; font-size: 9px; }
 .tool-capsule .capsule-icon.active { background: rgba(0, 0, 0, .08); color: #1d1d1f; }
 html[data-theme='dark'] .tool-capsule .capsule-icon.active { background: rgba(255, 255, 255, .13); color: #fff; }
+
+/* pageCard: fixed outer footprint so the card never resizes siblings while node views mount */
+.editor-host .bn-block-outer:has(.cw-pagecard) { height: 116px; box-sizing: border-box; contain: layout style; }
+
+/* Gallery columns are resolved purely by CSS so the grid never reflows after mount */
+.gallery-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }

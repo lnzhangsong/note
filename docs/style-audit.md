@@ -170,3 +170,4 @@
 - 首页 gallery 改为等高预览（3:4，CSS Grid），移除 JS 测高瀑布流；DocPreview 内容在进入视口后延迟两帧显示，避免 BlockNote 初始节点替换计入布局位移。
 - 文档页 backlinks 在编辑器 onReady 前不渲染；EditorPane 首次挂载先隐藏两帧再显示，避免编辑器加载/节点替换推动下方内容。
 - 生产构建 + 临时数据实测（CLS）：登录→首页、首页滚动、Tables、Daily Notes、Getting Started、以首发经济、移动端首页均从修复前最高 0.168 / 移动端 0.110 降至 0；新增 E2E 回归：首页与带 backlinks 的文档页 CLS < 0.05 且 gallery 卡片等高。
+- 追加修复（2026-12-31）：首页卡片墙不再由 JS 挂载后从 6 列重算为实际列数，改为 CSS `repeat(auto-fill, minmax(190px, 1fr))`，消除偶发的 0.42 整墙重排；编辑器改为等全部块内容节点挂载且连续两帧稳定后再显示，pageCard 外层固定 116px 高度，避免自定义卡片挂载时挤动后续内容。

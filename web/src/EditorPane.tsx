@@ -169,8 +169,25 @@ const hostRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setRevealed(false);
     onReady(editor);
-    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => setRevealed(true)); });
-    return () => { cancelAnimationFrame(raf); onReady(null); };
+    let raf = 0;
+    let tries = 0;
+    let lastCount = -1;
+    let stable = 0;
+    const countBlocks = (arr: any[]): number => (arr || []).reduce((n, b) => n + 1 + countBlocks(b?.children || []), 0);
+    const check = () => {
+      const host = hostRef.current;
+      const expected = countBlocks((editor.document as any[]) || []);
+      const count = host ? host.querySelectorAll('.bn-block-content').length : 0;
+      if (count >= expected && count === lastCount) stable += 1; else stable = 0;
+      lastCount = count;
+      if (stable >= 2 || tries >= 90) { setRevealed(true); return; }
+      tries += 1;
+      raf = requestAnimationFrame(check);
+    };
+    raf = requestAnimationFrame(check);
+    let cancelled = false;
+    try { document.fonts?.ready.then(() => { if (!cancelled) raf = requestAnimationFrame(check); }); } catch { /* ignore */ }
+    return () => { cancelled = true; cancelAnimationFrame(raf); onReady(null); };
   }, [editor, onReady]);
   useEffect(() => {
     if (!revealed) return;

@@ -485,6 +485,7 @@ test('gallery and document pages keep a stable layout while loading', async () =
   const target = await createDoc('E2E CLS 目标页', [
     { id: 'e2e-cls-h', type: 'heading', props: { level: 2 }, content: [{ type: 'text', text: '布局稳定测试', styles: {} }], children: [] },
     ...Array.from({ length: 12 }, (_, i) => ({ id: 'e2e-cls-card-' + i, type: 'pageLink', props: { docId: 'x', title: '卡片 ' + i, description: '描述', icon: '📄' }, children: [] })),
+    ...Array.from({ length: 6 }, (_, i) => ({ id: 'e2e-cls-tone-' + i, type: 'pageLink', props: { docId: 'x', title: '带色卡片 ' + i, description: '用于检查行内卡片布局是否稳定', icon: '📄', tone: ['white', 'gray', 'green'][i % 3] }, children: [] })),
     ...Array.from({ length: 8 }, (_, i) => ({ id: 'e2e-cls-p-' + i, type: 'paragraph', props: {}, content: [{ type: 'text', text: '段落 ' + i + ' ' + '内容'.repeat(40), styles: {} }], children: [] })),
   ]);
   const source = await createDoc('E2E CLS 来源页', [
