@@ -1405,7 +1405,9 @@ html, body { touch-action: pan-x pan-y; }
 :where(button, a, .doc-card, .insert-tile, .sb-folder-row, .quick-item, .menu-item) { transition: background-color .15s var(--cw-ease), color .15s var(--cw-ease), border-color .15s var(--cw-ease), box-shadow .15s var(--cw-ease), opacity .15s var(--cw-ease), scale .12s var(--cw-ease), transform .15s var(--cw-ease); }
 :where(.round-btn, .share-pill, .pill-btn, .ghost-btn, .gallery-add, .sb-row, .sb-doc-row, .sb-tag-row, .sb-folder-main, .mini-btn, .inspector-tab, .fmt-seg-btn, .seg-btn, .insert-tile, .cw-crop-option, .cw-code-menu-item, .sel-capsule button, .sel-more-menu button, .quick-item, .emoji-cell, .menu-item):not(:disabled):active { scale: .96; }
 .doc-card:active { scale: .988; }
-:where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--accent, #0a84ff); outline-offset: 2px; }
+:where(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--accent, #0a84ff); outline-offset: 2px; }
+/* ProseMirror focuses the whole contenteditable when selecting a block/node; never draw a focus ring around it */
+.bn-editor, .bn-editor:focus, .bn-editor:focus-visible, [contenteditable='true']:focus-visible { outline: none !important; }
 :where(button, a, input, select, textarea):focus:not(:focus-visible) { outline: none; }
 @keyframes cw-pop-in { from { opacity: 0; translate: 0 -4px; scale: .985; } to { opacity: 1; translate: none; scale: none; } }
 @keyframes cw-rise-in { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: none; } }

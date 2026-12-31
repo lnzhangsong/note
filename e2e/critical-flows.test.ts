@@ -1983,3 +1983,18 @@ test('document topbar owns its row above the scroll area (Craft structure)', asy
   assert.equal(after.scrollTopRect, before.scrollTopRect, 'scroll area position never changes');
   assert.ok(after.scrollTop > 100, 'content actually scrolled');
 });
+
+test('selecting an image block does not outline the whole editor', async () => {
+  const doc = await createDoc('E2E 选中高亮', [
+    { id: 'e2e-sel-img', type: 'image', props: { url: '/pagecard-icons/adding-text.png', name: 'img', caption: '' }, children: [] },
+    { id: 'e2e-sel-p', type: 'paragraph', props: {}, content: [{ type: 'text', text: '图片下方段落', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host img.bn-visual-media', { timeout: 10000 });
+  await page!.waitForTimeout(400);
+  await page!.locator('.editor-host img.bn-visual-media').first().click();
+  await page!.waitForTimeout(250);
+  const outline = await page!.evaluate(() => { const ed = document.querySelector('.editor-host .bn-editor') as HTMLElement | null; if (!ed) return null; const cs = getComputedStyle(ed); return { style: cs.outlineStyle, width: cs.outlineWidth }; });
+  assert.ok(outline);
+  assert.equal(outline.style, 'none', 'editor container must not draw a focus outline');
+});
