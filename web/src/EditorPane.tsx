@@ -51,7 +51,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [linkedRect, setLinkedRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const [cellMenu, setCellMenu] = useState<{ x: number; y: number; blockId: string; rowIndex: number; columnIndex: number; canSplit: boolean } | null>(null);
   const [blockMenu, setBlockMenu] = useState<{ x: number; y: number; blockId: string } | null>(null);
-  const [blockCopyTip, setBlockCopyTip] = useState<'text' | 'link' | null>(null);
+  const [blockCopyTip, setBlockCopyTip] = useState<'text' | 'link' | 'block' | null>(null);
   const [blockMenuMode, setBlockMenuMode] = useState<'root' | 'convert'>('root');
   const [blockMenuType, setBlockMenuType] = useState('');
   const codeHideTimer = useRef<number | null>(null);
@@ -535,23 +535,34 @@ const hostRef = useRef<HTMLDivElement>(null);
     try { setBlockMenuType(String((editor as any).getBlock?.(blockId)?.type || '')); } catch { setBlockMenuType(''); }
     setBlockMenu({ x: Math.min(window.innerWidth - 200, e.clientX), y: Math.min(window.innerHeight - 240, e.clientY), blockId });
   };
-  const runBlockCommand = async (command: 'paragraph-before' | 'paragraph-after' | 'move-up' | 'move-down' | 'delete' | 'copy-text' | 'copy-link' | 'duplicate') => {
+  const blockPlainText = (content: any): string => {
+    if (typeof content === 'string') return content;
+    if (!Array.isArray(content)) return '';
+    return content.map((part: any) => (typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : blockPlainText(part?.content))).join('');
+  };
+  const runBlockCommand = async (command: 'paragraph-before' | 'paragraph-after' | 'move-up' | 'move-down' | 'delete' | 'copy-text' | 'copy-link' | 'copy-block' | 'cut-block' | 'duplicate') => {
     if (!blockMenu) return;
     const block = (editor as any).getBlock?.(blockMenu.blockId);
-    const flash = (kind: 'text' | 'link') => {
+    const flash = (kind: 'text' | 'link' | 'block') => {
       setBlockCopyTip(kind);
       window.setTimeout(() => setBlockCopyTip((prev) => (prev === kind ? null : prev)), 1200);
     };
     try {
       if (block) {
         if (command === 'copy-text') {
-          const collect = (content: any): string => {
-            if (typeof content === 'string') return content;
-            if (!Array.isArray(content)) return '';
-            return content.map((part: any) => (typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : collect(part?.content))).join('');
-          };
-          const ok = await copyPlainText(collect(block.content));
+          const ok = await copyPlainText(blockPlainText(block.content));
           if (ok) flash('text');
+          return;
+        }
+        if (command === 'copy-block' || command === 'cut-block') {
+          let markdown = '';
+          try { markdown = String((editor as any).blocksToMarkdownLossy?.([block]) || ''); } catch { /* ignore */ }
+          if (!markdown) markdown = blockPlainText(block.content);
+          const ok = await copyPlainText(markdown);
+          if (!ok) return;
+          if (command === 'copy-block') { flash('block'); return; }
+          try { (editor as any).removeBlocks([block]); } catch { /* ignore */ }
+          setBlockMenu(null);
           return;
         }
         if (command === 'copy-link') {
@@ -724,6 +735,8 @@ const hostRef = useRef<HTMLDivElement>(null);
               <div className='cw-code-menu-sep' />
               <button className='cw-code-menu-item' onClick={() => void runBlockCommand('copy-text')}>{blockCopyTip === 'text' ? '已复制文本' : '复制文本'}</button>
               <button className='cw-code-menu-item' onClick={() => void runBlockCommand('copy-link')}>{blockCopyTip === 'link' ? '已复制块链接' : '复制块链接'}</button>
+              <button className='cw-code-menu-item' onClick={() => void runBlockCommand('copy-block')}>{blockCopyTip === 'block' ? '已复制块' : '复制块'}</button>
+              <button className='cw-code-menu-item' onClick={() => void runBlockCommand('cut-block')}>剪切块</button>
               <button className='cw-code-menu-item' onClick={() => void runBlockCommand('duplicate')}>创建副本</button>
               {['paragraph', 'heading', 'bulletListItem', 'numberedListItem', 'checkListItem', 'toggleListItem', 'quote'].includes(blockMenuType) ? (
                 <button className='cw-code-menu-item' onClick={() => setBlockMenuMode('convert')}>转换为…</button>

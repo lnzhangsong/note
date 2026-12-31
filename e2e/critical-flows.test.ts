@@ -1315,3 +1315,30 @@ test('continuous image groups over four images wrap into justified rows', async 
   assert.ok(Math.abs(firstRowTotal - layout.groupWidth) < 5, 'first row fills width');
   assert.ok(Math.abs(secondRowTotal - layout.groupWidth) < 5, 'second row fills width');
 });
+
+test('block context menu copies and cuts blocks as markdown', async () => {
+  const doc = await createDoc('E2E 块复制剪切', [
+    { id: 'e2e-cut1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'cut me', styles: {} }], children: [] },
+    { id: 'e2e-cut2', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'stay here', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  await context!.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {});
+  const first = page!.locator('.editor-host .bn-block-content[data-content-type="paragraph"] .bn-inline-content').first();
+  await first.click({ button: 'right' });
+  await page!.waitForSelector('.cw-block-ctx', { timeout: 3000 });
+  const menu = page!.locator('.cw-block-ctx');
+  assert.ok((await menu.innerText()).includes('剪切块'));
+  await page!.getByRole('button', { name: '复制块', exact: true }).click();
+  await page!.getByRole('button', { name: '已复制块', exact: true }).waitFor({ timeout: 2000 });
+  const clip1 = await page!.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+  assert.match(clip1, /cut me/);
+  await page!.getByRole('button', { name: '剪切块', exact: true }).click();
+  await page!.waitForFunction(() => document.querySelectorAll('.editor-host .bn-block-content[data-content-type="paragraph"]').length === 1, undefined, { timeout: 3000 });
+  const clip2 = await page!.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+  assert.match(clip2, /cut me/);
+  const remaining = await page!.locator('.editor-host .bn-block-content[data-content-type="paragraph"] .bn-inline-content').allInnerTexts();
+  assert.deepEqual(remaining.map((t) => t.trim()), ['stay here']);
+  await page!.keyboard.press('Escape');
+});
