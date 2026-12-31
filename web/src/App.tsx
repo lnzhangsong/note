@@ -73,8 +73,8 @@ const INSERT_GROUPS: { title: string; items: { label: string; preview: string; a
     { label: '任务列表', preview: 'task', action: 'todo' },
     { label: '表格', preview: 'table', action: 'table' },
     { label: '白板', preview: 'whiteboard', action: 'stub', note: '白板尚未实现' },
-    { label: '图片', preview: 'image', action: 'stub', note: '图片：请在文档中粘贴或拖入图片' },
-    { label: '文件', preview: 'file', action: 'stub', note: '文件插入尚未实现' },
+    { label: '图片', preview: 'image', action: 'image' },
+    { label: '文件', preview: 'file', action: 'file' },
     { label: '分页符', preview: 'pagebreak', action: 'stub', note: '分页符尚未实现' },
   ] },
   { title: '富区块', items: [
@@ -102,9 +102,9 @@ const INSERT_GROUPS: { title: string; items: { label: string; preview: string; a
     { label: '分页符', preview: 'pagebreak', action: 'stub', note: '分页符尚未实现' },
   ] },
   { title: '媒体', items: [
-    { label: '图片', preview: 'image', action: 'stub', note: '图片：请在文档中粘贴或拖入图片' },
+    { label: '图片', preview: 'image', action: 'image' },
     { label: 'Unsplash', preview: 'unsplash', action: 'stub', note: 'Unsplash 尚未接入' },
-    { label: '文件', preview: 'file', action: 'stub', note: '文件插入尚未实现' },
+    { label: '文件', preview: 'file', action: 'file' },
   ] },
   { title: '列表', items: [
     { label: '无序列表', preview: 'list-bullet', action: 'bullet' },
@@ -325,6 +325,8 @@ export default function App() {
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<'insert' | 'format' | 'style' | 'info'>('format');
+  const [tablePickerOpen, setTablePickerOpen] = useState(false);
+  const [tableHover, setTableHover] = useState({ rows: 2, cols: 3 });
   const [blockLayout, setBlockLayout] = useState<'small' | 'mid' | 'large'>('mid');
   const [activeStyles, setActiveStyles] = useState<Record<string, any>>({});
   const [activeBlockType, setActiveBlockType] = useState('paragraph');
@@ -359,7 +361,7 @@ export default function App() {
 
   const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); setVersionsOpen(false); setShowCalendar(false); }, []);
 
-  const goHome = useCallback(() => { clearDoc(); syncDocRoute(null, 'push'); }, [clearDoc]);
+  const goHome = useCallback(() => { setTablePickerOpen(false); clearDoc(); syncDocRoute(null, 'push'); }, [clearDoc]);
 
   useEffect(() => {
     if (window.location.pathname !== '/' && !docIdFromPath()) window.history.replaceState({}, '', '/');
@@ -491,6 +493,25 @@ export default function App() {
       showToast('已插入块');
     } catch (e) { handleError(e); }
   }, [showToast, handleError]);
+  const pickAndInsertFile = useCallback((kind: 'image' | 'file') => {
+    const ed = editorRef.current;
+    if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
+    const input = document.createElement('input');
+    input.type = 'file';
+    if (kind === 'image') input.accept = 'image/*';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const url = await ed.uploadFile(file);
+        if (typeof url !== 'string') throw new Error('上传失败');
+        insertPartial(kind === 'image'
+          ? { type: 'image', props: { url, name: file.name, caption: '' } }
+          : { type: 'file', props: { url, name: file.name, caption: '' } });
+      } catch (e) { handleError(e); }
+    };
+    input.click();
+  }, [insertPartial, handleError, showToast]);
   const runInsert = useCallback((action: string, note?: string) => {
     try {
       switch (action) {
@@ -499,8 +520,10 @@ export default function App() {
         case 'mermaid': insertPartial({ type: 'mermaid', content: 'graph TD\n  A[开始] --> B[完成]' }); break;
         case 'bookmark': insertPartial({ type: 'bookmark', props: { url: '' } }); break;
         case 'pageLink': setLinkPickerOpen(true); break;
+        case 'image': pickAndInsertFile('image'); break;
+        case 'file': pickAndInsertFile('file'); break;
         case 'code': insertPartial({ type: 'codeBlock' }); break;
-        case 'table': insertPartial({ type: 'table', content: { type: 'tableContent', rows: [{ cells: ['', '', ''] }, { cells: ['', '', ''] }] } }); break;
+        case 'table': setTablePickerOpen(true); break;
         case 'divider': insertPartial({ type: 'divider' }); break;
         case 'h1': insertPartial({ type: 'heading', props: { level: 1 } }); break;
         case 'h2': insertPartial({ type: 'heading', props: { level: 2 } }); break;
@@ -514,7 +537,7 @@ export default function App() {
         default: showToast(note || '该功能尚未实现'); break;
       }
     } catch (e) { handleError(e); }
-  }, [insertPartial, handleError]);
+  }, [insertPartial, handleError, pickAndInsertFile]);
 
   useEffect(() => {
     const id = doc?.id;
@@ -1693,6 +1716,23 @@ export default function App() {
         </div>
       ) : null}
       {toast ? <div className={'toast ' + toast.kind}>{toast.kind === 'err' ? <AlertCircle size={15} /> : <Check size={15} />}{toast.msg}</div> : null}
+      {tablePickerOpen ? (
+        <div className='cw-table-backdrop' onClick={() => setTablePickerOpen(false)}>
+          <div className='cw-table-picker' role='dialog' aria-label='插入表格' onClick={(e) => e.stopPropagation()}>
+            <div className='cw-table-picker-head'><span>插入表格</span><span>{tableHover.rows} × {tableHover.cols}</span></div>
+            <div className='cw-table-picker-grid' onMouseLeave={() => setTableHover({ rows: 2, cols: 3 })}>
+              {Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => (
+                <button key={r + '-' + c} type='button' aria-label={`${r + 1} 行 ${c + 1} 列`} className={'cw-table-picker-cell' + (r < tableHover.rows && c < tableHover.cols ? ' active' : '')} onMouseEnter={() => setTableHover({ rows: r + 1, cols: c + 1 })} onClick={() => {
+                  setTablePickerOpen(false);
+                  insertPartial({ type: 'table', content: { type: 'tableContent', rows: Array.from({ length: r + 1 }, () => ({ cells: Array.from({ length: c + 1 }, () => '') })) } });
+                }} />
+              )))}
+            </div>
+            <div className='cw-table-picker-hint'>点击选择行列数，最多 9 × 9</div>
+            <button type='button' className='cw-table-picker-cancel' onClick={() => setTablePickerOpen(false)}>取消</button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

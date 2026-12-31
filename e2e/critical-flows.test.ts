@@ -67,6 +67,7 @@ before(async () => {
   await page.waitForSelector('.sidebar', { timeout: 15000 });
 });
 
+
 after(async () => {
   await browser?.close();
   if (server && server.exitCode === null) {
@@ -601,13 +602,24 @@ test('image blocks open a lightbox with caption and close on Escape', async () =
   const doc = await createDoc('E2E 图片灯箱页', [{ id: 'e2e-lb1', type: 'image', props: { url, caption: '灯箱测试图片', name: 'pixel.svg' }, children: [] }]);
   await page!.goto(base + '/doc/' + doc.id);
   await page!.waitForSelector('.editor-host .bn-visual-media', { timeout: 10000 });
+  await page!.waitForTimeout(300);
   await page!.click('.editor-host .bn-visual-media');
+  await page!.waitForTimeout(150);
+  assert.equal(await page!.locator('.cw-lightbox').count(), 0, 'single click should not open the lightbox');
+  await page!.dblclick('.editor-host .bn-visual-media');
   await page!.waitForSelector('.cw-lightbox', { timeout: 3000 });
   assert.match(await page!.locator('.cw-lightbox img').getAttribute('src') || '', /^data:image\/svg/);
-  assert.equal(await page!.locator('.cw-lightbox-caption').innerText(), '灯箱测试图片');
+  assert.equal(await page!.locator('.cw-lightbox-fields input').first().inputValue(), '灯箱测试图片');
+  await page!.locator('.cw-lightbox-fields input').first().fill('修改后的说明');
+  await page!.locator('.cw-lightbox-fields input').nth(1).fill('新的 alt');
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const lbBlock = saved.blocks.find((b: any) => b.id === 'e2e-lb1');
+  assert.equal(lbBlock.props.caption, '修改后的说明');
+  assert.equal(lbBlock.props.name, '新的 alt');
   await page!.keyboard.press('Escape');
   await page!.waitForSelector('.cw-lightbox', { state: 'hidden', timeout: 3000 });
-  await page!.click('.editor-host .bn-visual-media');
+  await page!.dblclick('.editor-host .bn-visual-media');
   await page!.waitForSelector('.cw-lightbox', { timeout: 3000 });
   await page!.click('.cw-lightbox', { position: { x: 10, y: 10 } });
   await page!.waitForSelector('.cw-lightbox', { state: 'hidden', timeout: 3000 });
@@ -693,4 +705,55 @@ test('code blocks expose line numbers, labels, fullscreen and block actions', as
   await page!.waitForFunction(() => !document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]'), undefined, { timeout: 4000 });
   await page!.keyboard.press('Escape');
   await page!.evaluate(() => { history.replaceState({}, '', location.pathname); });
+});
+
+test('table insert picker creates the selected row and column count', async () => {
+  const doc = await createDoc('E2E 表格尺寸页', [
+    { id: 'e2e-tb1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'table here', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  await page!.click('button[title="插入"]');
+  await page!.waitForSelector('.insert-tile', { timeout: 3000 });
+  await page!.locator('.insert-tile[title="表格"]').first().click();
+  await page!.waitForSelector('.cw-table-picker', { timeout: 3000 });
+  await page!.click('.cw-table-picker-cell[aria-label="4 行 4 列"]');
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="table"]', { timeout: 5000 });
+  const dims = await page!.evaluate(() => { const t = document.querySelector('.editor-host table'); return { rows: t?.rows.length || 0, cols: t?.rows[0]?.cells.length || 0 }; });
+  assert.deepEqual(dims, { rows: 4, cols: 4 });
+  await page!.waitForTimeout(1300);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const tableBlock = saved.blocks.find((b: any) => b.type === 'table');
+  assert.equal(tableBlock?.content?.rows?.length, 4);
+  assert.equal(tableBlock?.content?.rows?.[0]?.cells?.length, 4);
+  await page!.keyboard.press('Escape');
+});
+
+test('insert panel image and file items upload and insert blocks', async () => {
+  const doc = await createDoc('E2E 插入图片文件', [
+    { id: 'e2e-ins1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'insert here', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(400);
+  await page!.click('button[title="插入"]');
+  await page!.waitForSelector('.insert-tile', { timeout: 3000 });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const chooserPromise = page!.waitForEvent('filechooser');
+  await page!.locator('.insert-tile[title="图片"]').first().click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: png });
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="image"]', { timeout: 8000 });
+  assert.match(await page!.locator('.editor-host .bn-block-content[data-content-type="image"] img').getAttribute('src') || '', /^\/uploads\//);
+  const fileChooserPromise = page!.waitForEvent('filechooser');
+  await page!.locator('.insert-tile[title="文件"]').first().click();
+  const fileChooser = await fileChooserPromise;
+  await fileChooser.setFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="file"]', { timeout: 8000 });
+  await page!.waitForTimeout(1300);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.ok(saved.blocks.some((b: any) => b.type === 'image' && String(b.props.url).startsWith('/uploads/')), 'image block saved');
+  assert.ok(saved.blocks.some((b: any) => b.type === 'file' && b.props.name === 'note.txt'), 'file block saved');
+  await page!.keyboard.press('Escape');
 });

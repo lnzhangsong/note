@@ -38,7 +38,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [linkEditing, setLinkEditing] = useState(false);
   const [linkDraft, setLinkDraft] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
-  const [lightbox, setLightbox] = useState<{ src: string; alt: string; caption: string } | null>(null);
+  const [lightbox, setLightbox] = useState<{ blockId: string; src: string; alt: string; caption: string } | null>(null);
   const [codeTip, setCodeTip] = useState<{ blockId: string; top: number; left: number; language: string; text: string } | null>(null);
   const [codeMenuOpen, setCodeMenuOpen] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
@@ -346,18 +346,26 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
       setCodeMenuOpen(false);
     } catch { /* ignore */ }
   };
+  const updateImageField = (field: 'caption' | 'name', value: string) => {
+    if (!lightbox) return;
+    setLightbox((prev) => (prev ? { ...prev, ...(field === 'caption' ? { caption: value } : { alt: value }) } : prev));
+    try {
+      const block = (editor as any).getBlock?.(lightbox.blockId);
+      if (block) (editor as any).updateBlock(block, { props: { ...block.props, [field]: value } });
+    } catch { /* ignore */ }
+  };
   return (
     <DocNavContext.Provider value={navValue}>
-      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onMouseMove={onEditorMouseMove} onMouseLeave={scheduleCodeHide} onClick={(e) => {
+      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onMouseMove={onEditorMouseMove} onMouseLeave={scheduleCodeHide} onDoubleClick={(e) => {
         const img = (e.target as HTMLElement).closest?.('img.bn-visual-media') as HTMLImageElement | null;
         if (!img) return;
-        let caption = '';
+        let caption = ''; let blockId = '';
         try {
           const outer = img.closest('.bn-block-outer');
-          const blockId = outer?.getAttribute('data-id') || '';
+          blockId = outer?.getAttribute('data-id') || '';
           caption = String((editor as any).getBlock?.(blockId)?.props?.caption || '');
         } catch { /* ignore */ }
-        setLightbox({ src: img.currentSrc || img.src, alt: img.alt || '', caption });
+        setLightbox({ blockId, src: img.currentSrc || img.src, alt: img.alt || '', caption });
       }}>
         <BlockNoteView editor={editor} theme='light' onChange={handleChange}>
           <SuggestionMenuController triggerCharacter='@' getItems={getMentionItems} />
@@ -385,8 +393,13 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
       {lightbox ? (
         <div className='cw-lightbox' role='dialog' aria-label='图片预览' onClick={() => setLightbox(null)}>
           <button className='cw-lightbox-close' title='关闭' onClick={(e) => { e.stopPropagation(); setLightbox(null); }}><X size={20} /></button>
-          <img src={lightbox.src} alt={lightbox.alt} onClick={(e) => e.stopPropagation()} />
-          {lightbox.caption ? <div className='cw-lightbox-caption'>{lightbox.caption}</div> : null}
+          <div className='cw-lightbox-panel' onClick={(e) => e.stopPropagation()}>
+            <img src={lightbox.src} alt={lightbox.alt} />
+            <div className='cw-lightbox-fields'>
+              <label><span>说明</span><input value={lightbox.caption} placeholder='添加图片说明' onChange={(e) => updateImageField('caption', e.target.value)} /></label>
+              <label><span>替代文本</span><input value={lightbox.alt} placeholder='描述图片内容' onChange={(e) => updateImageField('name', e.target.value)} /></label>
+            </div>
+          </div>
         </div>
       ) : null}
       {codeFullscreen ? (
