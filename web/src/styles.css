@@ -1568,3 +1568,10 @@ html[data-theme='dark'] .sidebar-mode-dot.active { background: rgba(255, 255, 25
 /* Touch devices have no hover: show the expanded tabs */
 @media (hover: none) { .sidebar-mode-pill { width: 90px; height: 45px; padding: 4.5px; gap: 1px; justify-content: flex-start; } .sidebar-mode-pill .sidebar-mode-tab { position: static; opacity: 1; pointer-events: auto; } .sidebar-mode-dots { display: none; } }
 .sidebar-mode-dots { pointer-events: none; }
+
+/* The switcher pill floats over the sidebar; it never reserves or pushes bottom space */
+.sidebar.has-doc-pill .sb-foot { margin-bottom: 0; }
+.sidebar.sidebar-toc.doc-toc-panel { padding-bottom: 10px; }
+
+/* Folder sidebar keeps Craft's layout: footer buttons sit above the floating pill; outline list runs to the bottom */
+.sidebar.has-doc-pill .sb-foot { margin-bottom: 52px; }
