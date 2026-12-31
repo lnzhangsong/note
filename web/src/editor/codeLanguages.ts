@@ -11,10 +11,36 @@ const CODE_LABELS: Record<string, string> = {
   math_formula: 'TeX Formula',
 };
 
+const CODE_ALIASES: Record<string, string> = {
+  js: 'javascript', node: 'javascript', ts: 'typescript', py: 'python',
+  sh: 'bash', shell: 'bash', zsh: 'bash', console: 'bash',
+  yml: 'yaml', md: 'markdown', rb: 'ruby', rs: 'rust', golang: 'go', 'c++': 'cpp', htm: 'html',
+  plaintext: 'text', plain: 'text', txt: 'text', latex: 'math_formula', tex: 'math_formula',
+  jsonc: 'json',
+};
+
+export function normalizeCodeLanguage(value: string): string {
+  const key = String(value || 'text').trim().toLowerCase();
+  if (key === 'text' || key === 'math_formula' || CODE_LANGS.some(([v]) => v === key)) return key;
+  return CODE_ALIASES[key] || key;
+}
+
+export function isSupportedCodeLanguage(value: string): boolean {
+  const key = normalizeCodeLanguage(value);
+  return key === 'text' || key === 'math_formula' || CODE_LANGS.some(([v]) => v === key);
+}
+
+/** Language key to pass to Shiki: supported aliases are canonicalized, unknown values fall back to plain text. */
+export function supportedCodeLanguage(value: string): string {
+  return isSupportedCodeLanguage(value) ? normalizeCodeLanguage(value) : 'text';
+}
+
 export function codeLabel(language: string): string {
-  const key = (language || 'text').toLowerCase();
+  const raw = String(language || 'text').trim();
+  if (!isSupportedCodeLanguage(raw)) return (raw || 'text') + '（未支持）';
+  const key = normalizeCodeLanguage(raw);
   if (CODE_LABELS[key]) return CODE_LABELS[key];
   const known = CODE_LANGS.find(([value]) => value === key);
   if (known) return known[1] + ' Code';
-  return key ? key.charAt(0).toUpperCase() + key.slice(1) + ' Code' : 'Text Snippet';
+  return key === 'text' ? 'Text Snippet' : key;
 }

@@ -3,6 +3,7 @@ import { createReactBlockSpec } from '@blocknote/react';
 import { BlockNoteSchema, createPageBreakBlockSpec, defaultBlockSpecs, plainContentToString } from '@blocknote/core';
 import { SyntaxHighlightingExtension } from '@blocknote/core/extensions';
 import katex from 'katex';
+import { supportedCodeLanguage } from './codeLanguages';
 import 'katex/dist/katex.min.css';
 import { FileText } from 'lucide-react';
 import { api } from '../api';
@@ -225,6 +226,16 @@ const codeBlockWithTheme = (() => {
     config: {
       ...base.config,
       propSchema: { ...base.config.propSchema, theme: { default: 'auto' } },
+    },
+    implementation: {
+      ...base.implementation,
+      meta: {
+        ...base.implementation?.meta,
+        highlight: (block: any) => {
+          const language = supportedCodeLanguage(String(block?.props?.language || 'text'));
+          return language === 'text' ? undefined : language;
+        },
+      },
     },
   };
 })();

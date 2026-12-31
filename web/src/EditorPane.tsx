@@ -9,7 +9,7 @@ import { ArrowDown, ArrowUp, Bookmark, Check, ChevronLeft, ChevronRight, Copy, D
 import { api } from './api';
 import { editorSchema, editorExtensions, DocNavContext } from './editor/schema';
 import { observeRichLayout } from './editor/richLayout';
-import { CODE_LANGS, codeLabel } from './editor/codeLanguages';
+import { CODE_LANGS, codeLabel, normalizeCodeLanguage, isSupportedCodeLanguage } from './editor/codeLanguages';
 import { CodeBlockOverlay } from './editor/CodeBlockOverlay';
 import { TableColumnResizeOverlay } from './editor/TableColumnResizeOverlay';
 
@@ -356,7 +356,8 @@ const hostRef = useRef<HTMLDivElement>(null);
     let language = 'text'; let theme = 'auto'; let text = '';
     try {
       const block = (editor as any).getBlock?.(blockId);
-      language = String(block?.props?.language || 'text');
+      const rawLanguage = String(block?.props?.language || 'text');
+      language = isSupportedCodeLanguage(rawLanguage) ? normalizeCodeLanguage(rawLanguage) : rawLanguage;
       theme = String(block?.props?.theme || 'auto');
       text = (block?.content || []).map((part: any) => part?.text || '').join('');
     } catch { /* ignore */ }
@@ -381,10 +382,11 @@ const hostRef = useRef<HTMLDivElement>(null);
   };
   const changeCodeLanguage = (language: string) => {
     if (!codeTip) return;
+    const value = isSupportedCodeLanguage(language) ? normalizeCodeLanguage(language) : language;
     try {
       const block = (editor as any).getBlock?.(codeTip.blockId);
-      if (block) (editor as any).updateBlock(block, { props: { ...block.props, language } });
-      setCodeTip((prev) => (prev ? { ...prev, language } : prev));
+      if (block) (editor as any).updateBlock(block, { props: { ...block.props, language: value } });
+      setCodeTip((prev) => (prev ? { ...prev, language: value } : prev));
     } catch { /* ignore */ }
   };
   const changeCodeTheme = (themeValue: string) => {
@@ -687,7 +689,7 @@ const hostRef = useRef<HTMLDivElement>(null);
         <div className='cw-code-menu' style={{ top: codeTip.top + 32, left: Math.max(8, codeTip.left - 150) }} onMouseEnter={cancelCodeHide} onMouseLeave={scheduleCodeHide}>
           <label className='cw-code-lang'><span>语言</span><select className='cw-code-language-select' value={codeTip.language} onChange={(e) => changeCodeLanguage(e.target.value)}>
             {CODE_LANGS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            {!CODE_LANGS.some(([value]) => value === codeTip.language) ? <option value={codeTip.language}>{codeTip.language || 'text'}</option> : null}
+            {!CODE_LANGS.some(([value]) => value === codeTip.language) ? <option value={codeTip.language}>{codeLabel(codeTip.language)}</option> : null}
           </select></label>
           <label className='cw-code-lang'><span>主题</span><select className='cw-code-theme-select' value={codeTip.theme} onChange={(e) => changeCodeTheme(e.target.value)}>
             <option value='auto'>跟随应用</option>

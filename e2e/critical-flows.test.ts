@@ -1095,3 +1095,39 @@ test('bookmark cards show and persist an author row from link preview', async ()
     await page!.unroute('**/api/link-preview*');
   }
 });
+
+test('code language aliases highlight and unknown languages are marked', async () => {
+  const doc = await createDoc('E2E 代码块语言别名', [
+    { id: 'e2e-lang1', type: 'codeBlock', props: { language: 'js' }, content: [{ type: 'text', text: 'const answer = 42;', styles: {} }], children: [] },
+    { id: 'e2e-lang2', type: 'codeBlock', props: { language: 'foo' }, content: [{ type: 'text', text: 'print("x")', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="codeBlock"]', { timeout: 10000 });
+  await page!.waitForFunction(() => { const first = document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]'); return !!first?.querySelector('code span') && (first.querySelector('code')?.textContent || '').includes('const'); }, undefined, { timeout: 5000 });
+  const blocks = page!.locator('.editor-host .bn-block-content[data-content-type="codeBlock"]');
+  await blocks.nth(0).scrollIntoViewIfNeeded();
+  await page!.waitForFunction(() => document.querySelectorAll('.cw-code-caption').length >= 1, undefined, { timeout: 3000 });
+  assert.equal(await page!.locator('.cw-code-caption').first().innerText(), 'JavaScript Code');
+  const openMenu = async (index: number) => {
+    const b = blocks.nth(index);
+    await b.scrollIntoViewIfNeeded();
+    await b.hover();
+    await page!.waitForSelector('.cw-code-toolbar', { timeout: 3000 });
+    await page!.click('.cw-code-more');
+    await page!.waitForSelector('.cw-code-menu', { timeout: 3000 });
+  };
+  await openMenu(0);
+  assert.equal(await page!.locator('.cw-code-language-select').inputValue(), 'javascript');
+  await page!.keyboard.press('Escape');
+  await page!.waitForSelector('.cw-code-menu', { state: 'hidden', timeout: 3000 });
+  await openMenu(1);
+  assert.equal(await page!.locator('.cw-code-language-select').inputValue(), 'foo');
+  const optionTexts = await page!.locator('.cw-code-language-select option').allInnerTexts();
+  assert.ok(optionTexts.some((text) => text.includes('foo（未支持）')), 'unsupported option label');
+  await page!.selectOption('.cw-code-language-select', 'python');
+  await page!.waitForFunction(() => document.querySelectorAll('.editor-host .bn-block-content[data-content-type="codeBlock"]')[1]?.getAttribute('data-language') === 'python', undefined, { timeout: 3000 });
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.equal(saved.blocks.find((b: any) => b.id === 'e2e-lang2').props.language, 'python');
+  await page!.keyboard.press('Escape');
+});
