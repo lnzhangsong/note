@@ -1530,3 +1530,26 @@ html[data-theme='dark'] .sidebar-mode-tab.active { background: rgba(110, 181, 25
 .sidebar-mode-tab { width: 40px; height: 36px; padding: 8px 10px; box-sizing: border-box; }
 .sidebar-mode-tab svg { width: 20px; height: 20px; flex: 0 0 20px; }
 @media (max-width: 720px) { .sidebar, html[data-theme='dark'] .sidebar, .sidebar.sidebar-toc.doc-toc-panel { width: 240px; flex: 0 0 240px; } }
+
+/* Craft-like chrome: global 48px doc topbar sits above sidebar + white content card */
+.app.doc-mode { flex-direction: column; padding: 0; }
+.app-body { flex: 1; min-height: 0; display: flex; padding: 10px 10px 10px 0; }
+.app.doc-mode .app-body { padding: 0 10px 10px 0; }
+.app.doc-mode > .doc-topbar { height: 48px; min-height: 48px; padding: 0 14px; background: transparent; border: none; border-bottom: none; box-shadow: none; backdrop-filter: none; transition: none; z-index: 40; }
+.app.doc-mode > .doc-topbar.scrolled { background: transparent; border-bottom: none; box-shadow: none; backdrop-filter: none; }
+.app.doc-mode > .doc-topbar .round-btn { background: transparent; box-shadow: none; backdrop-filter: none; color: #3a3a3c; }
+.app.doc-mode > .doc-topbar .round-btn:hover { background: rgba(0, 0, 0, .06); }
+html[data-theme='dark'] .app.doc-mode > .doc-topbar .round-btn { background: transparent; box-shadow: none; color: #e6e6e6; }
+html[data-theme='dark'] .app.doc-mode > .doc-topbar .round-btn:hover { background: rgba(255, 255, 255, .08); }
+.app.doc-mode > .doc-topbar .tool-capsule { height: 32px; background: rgba(255, 255, 255, .7); border-color: rgba(0, 0, 0, .05); box-shadow: 0 1px 2px rgba(0, 0, 0, .04); }
+html[data-theme='dark'] .app.doc-mode > .doc-topbar .tool-capsule { background: rgba(44, 44, 47, .8); border-color: rgba(255, 255, 255, .08); }
+.share-pill { height: 32px; }
+/* Coverless docs: white sheet fills the card, no empty gray band above the title */
+.editor-scroll:not(.has-cover):not(.has-page-bg) .doc-sheet { width: 100%; margin-top: 0; border-radius: 0; box-shadow: none; }
+.app.doc-mode .sidebar.sidebar-toc.doc-toc-panel { padding-top: 6px; }
+@media print { .app-body { display: block !important; padding: 0 !important; } }
+/* Coverless sheet fills the whole card height (no bottom band) */
+.editor-scroll:not(.has-cover):not(.has-page-bg) .doc-sheet { min-height: 100%; }
+
+/* Inspector open hides the topbar capsule (capsule now lives in the global topbar) */
+.app.has-inspector > .doc-topbar .tool-capsule { display: none; }

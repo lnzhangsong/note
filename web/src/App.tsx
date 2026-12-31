@@ -1306,12 +1306,23 @@ export default function App() {
     walk(doc?.blocks || []);
     return out.slice(0, 40);
   }, [doc?.blocks, tocQuery]);
-  if (auth === 'checking') return (
-    <div className='app'>
-      <aside className='sidebar' />
-      <main className='main'><div className='boot'><Loader2 className='spin' size={22} /><span>正在连接…</span></div></main>
-    </div>
-  );
+  if (auth === 'checking') {
+    if (docIdFromPath()) return (
+      <div className='app doc-mode'>
+        <header className='topbar doc-topbar' aria-hidden='true' />
+        <div className='app-body'>
+          <aside className='sidebar' />
+          <main className='main'><div className='boot'><Loader2 className='spin' size={22} /><span>正在连接…</span></div></main>
+        </div>
+      </div>
+    );
+    return (
+      <div className='app'>
+        <aside className='sidebar' />
+        <main className='main'><div className='boot'><Loader2 className='spin' size={22} /><span>正在连接…</span></div></main>
+      </div>
+    );
+  }
   if (auth === 'guest') return <LoginScreen onSuccess={() => setAuth('authed')} />;
 
   const ps = doc?.pageStyle || {};
@@ -1350,8 +1361,44 @@ export default function App() {
     </div>
   ) : null;
 
+  const docLoadingRoute = !doc && docIdFromPath() !== null;
+  const appDocMode = Boolean(doc) || docLoadingRoute;
   return (
-    <div className='app'>
+    <div className={'app' + (appDocMode ? ' doc-mode' : '') + (doc && inspectorOpen ? ' has-inspector' : '')}>
+      {doc ? (
+        <header className={'topbar doc-topbar' + (doc.cover ? ' over-cover' : '')} style={{ '--cw-topbar-bg': pageBg, color: themePage ? '#e8e8e8' : undefined } as CSSProperties}>
+          <div className='topbar-left'>
+            <button className='round-btn' title='返回文档列表' onClick={goHome}><ArrowLeft size={18} /></button>
+            <button className={'round-btn' + (inspectorOpen && inspectorTab === 'insert' ? ' active' : '')} title='插入' onClick={() => toggleInspector('insert')}><Plus size={18} /></button>
+            {parentDoc ? <button className='parent-back-btn' title='返回父页' onClick={() => void openDoc(parentDoc.id)}><ArrowLeft size={13} /> 返回父页</button> : null}
+            <span className={'breadcrumb' + (parentChain.length ? ' has-parent' : '')}>
+              {parentChain.length ? parentChain.map((p, i) => (
+                <span key={p.id} className='crumb-item'>
+                  {i > 0 ? <span className='crumb-sep'>›</span> : null}
+                  <button className='crumb-btn' onClick={() => void openDoc(p.id)}>{p.icon ? p.icon + ' ' : ''}{p.title || '未命名文档'}</button>
+                </span>
+              )) : viewTitle}
+            </span>
+          </div>
+          <div className={'save-status ' + status}>
+            {status === 'saving' ? <Loader2 size={13} className='spin' /> : status === 'saved' ? <Check size={13} /> : status === 'error' ? <AlertCircle size={13} /> : null}
+            {status === 'saving' ? '保存中…' : status === 'saved' ? '已保存' : status === 'error' ? '保存失败' : ''}
+          </div>
+          <div className='topbar-actions' onClick={(e) => e.stopPropagation()}>
+            <button className='share-pill' title='共享' onClick={() => { setShareCopied(false); setShareOpen(true); }}><Users size={15} /> 共享</button>
+            <div className='tool-capsule' onMouseDown={(e) => e.preventDefault()}>
+              <button className={'capsule-icon comment-top-btn' + (inspectorOpen && inspectorTab === 'comments' ? ' active' : '')} title='查看评论与回应' aria-label='查看评论与回应' onClick={() => toggleInspector('comments')}><MessageSquarePlus size={17} />{annotations.length ? <span className='comment-count-badge'>{annotations.length}</span> : null}</button>
+              <button className={'capsule-icon' + (inspectorOpen && inspectorTab === 'format' ? ' active' : '')} title='格式' aria-label='格式' onClick={() => toggleInspector('format')}><Type size={17} /></button>
+              <button className={'capsule-icon' + (inspectorOpen && inspectorTab === 'style' ? ' active' : '')} title='样式' aria-label='样式' onClick={() => toggleInspector('style')}><Palette size={16} /></button>
+              <button className={'capsule-icon' + (inspectorOpen && inspectorTab === 'info' ? ' active' : '')} title='信息' aria-label='信息' onClick={() => toggleInspector('info')}><Info size={16} /></button>
+            </div>
+            <input ref={coverFileRef} type='file' accept='image/*' className='hidden-file' onChange={onCoverFile} />
+          </div>
+        </header>
+        ) : appDocMode ? (
+          <header className='topbar doc-topbar' aria-hidden='true' />
+        ) : null}
+      <div className='app-body'>
       <aside className={'sidebar' + (doc ? ' has-doc-pill' : '')} style={doc && tocOpen ? { display: 'none' } : undefined}>
         <div className='sb-head'>
           <div className='space-switch-wrap' onClick={(e) => e.stopPropagation()}>
@@ -1481,38 +1528,8 @@ export default function App() {
       <main className={'main' + (doc && inspectorOpen ? ' with-inspector' : '')}>
         {doc ? (
           <>
-            <header className={'topbar doc-topbar' + (doc.cover ? ' over-cover' : '')} style={{ '--cw-topbar-bg': pageBg, color: themePage ? '#e8e8e8' : undefined } as CSSProperties}>
-              <div className='topbar-left'>
-                <button className='round-btn' title='返回文档列表' onClick={goHome}><ArrowLeft size={18} /></button>
-                <button className={'round-btn' + (inspectorOpen && inspectorTab === 'insert' ? ' active' : '')} title='插入' onClick={() => toggleInspector('insert')}><Plus size={18} /></button>
-                {parentDoc ? <button className='parent-back-btn' title='返回父页' onClick={() => void openDoc(parentDoc.id)}><ArrowLeft size={13} /> 返回父页</button> : null}
-                <span className={'breadcrumb' + (parentChain.length ? ' has-parent' : '')}>
-                  {parentChain.length ? parentChain.map((p, i) => (
-                    <span key={p.id} className='crumb-item'>
-                      {i > 0 ? <span className='crumb-sep'>›</span> : null}
-                      <button className='crumb-btn' onClick={() => void openDoc(p.id)}>{p.icon ? p.icon + ' ' : ''}{p.title || '未命名文档'}</button>
-                    </span>
-                  )) : viewTitle}
-                </span>
-              </div>
-              <div className={'save-status ' + status}>
-                {status === 'saving' ? <Loader2 size={13} className='spin' /> : status === 'saved' ? <Check size={13} /> : status === 'error' ? <AlertCircle size={13} /> : null}
-                {status === 'saving' ? '保存中…' : status === 'saved' ? '已保存' : status === 'error' ? '保存失败' : ''}
-              </div>
-              <div className='topbar-actions' onClick={(e) => e.stopPropagation()}>
-                <button className='share-pill' title='共享' onClick={() => { setShareCopied(false); setShareOpen(true); }}><Users size={15} /> 共享</button>
-                <div className='tool-capsule' onMouseDown={(e) => e.preventDefault()}>
-                  <button className={'capsule-icon comment-top-btn' + (inspectorOpen && inspectorTab === 'comments' ? ' active' : '')} title='查看评论与回应' aria-label='查看评论与回应' onClick={() => toggleInspector('comments')}><MessageSquarePlus size={17} />{annotations.length ? <span className='comment-count-badge'>{annotations.length}</span> : null}</button>
-                  <button className={'capsule-icon' + (inspectorOpen && inspectorTab === 'format' ? ' active' : '')} title='格式' aria-label='格式' onClick={() => toggleInspector('format')}><Type size={17} /></button>
-                  <button className={'capsule-icon' + (inspectorOpen && inspectorTab === 'style' ? ' active' : '')} title='样式' aria-label='样式' onClick={() => toggleInspector('style')}><Palette size={16} /></button>
-                  <button className={'capsule-icon' + (inspectorOpen && inspectorTab === 'info' ? ' active' : '')} title='信息' aria-label='信息' onClick={() => toggleInspector('info')}><Info size={16} /></button>
-                </div>
-                <input ref={coverFileRef} type='file' accept='image/*' className='hidden-file' onChange={onCoverFile} />
-              </div>
-            </header>
-
             <div className={'editor-scroll' + (doc.cover ? ' has-cover' : '') + (pageBgImg ? ' has-page-bg' : '') + ' spacing-' + spacing} style={doc.cover ? { ...coverStyle(doc.cover), backgroundAttachment: 'scroll' } : pageBgImg ? { backgroundImage: `url(${pageBgImg})`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: pageBg }}>
-              <div className='doc-sheet' style={{ background: sheetBg, maxWidth: pageWidth === 'wide' ? 1120 : 800 }}>
+              <div className='doc-sheet' style={{ background: sheetBg }}>
               <div className={'doc-page sep-' + sepStyle + (doc.icon ? '' : ' no-icon') + (themePage ? ' theme-page' : ' page-custom')} style={{ ...(pageFont ? { fontFamily: pageFont } : {}), ...({ '--doc-font': pageFont || 'inherit' } as CSSProperties), color: textColor, maxWidth: pageWidth === 'wide' ? 1120 : 800 }}>
                 <div className='doc-title-block' onClick={(e) => e.stopPropagation()}>
                   {doc.icon ? (
@@ -1862,6 +1879,8 @@ export default function App() {
             ) : null}
 
           </>
+        ) : docLoadingRoute ? (
+          <div className='editor-scroll' aria-hidden='true'><div className='doc-sheet' /></div>
         ) : (
           <div className='gallery-wrap'>
             <div className='gallery-head'>
@@ -1895,6 +1914,7 @@ export default function App() {
           </div>
         )}
       </main>
+      </div>
 
       {templateOpen ? <TemplateModal templates={templates} loading={showLoadingTemplates} usingId={usingTemplateId} onClose={() => setTemplateOpen(false)} onUse={useTemplate} /> : null}
       {quickOpen ? (
