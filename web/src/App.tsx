@@ -3,7 +3,7 @@ import type { ChangeEvent, CSSProperties, FormEvent, ReactNode } from 'react';
 import { unzipSync } from 'fflate';
 import {
   AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Bold, Check, ChevronDown, ChevronRight, Code, Copy, Database, Download, ExternalLink, Feather, FilePlus, FileText, Folder, FolderOpen, FolderPlus, Hash, Image as ImageIcon, Inbox, IndentDecrease, IndentIncrease, Info, Italic,
-  History, LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Monitor, Moon, MoreHorizontal, Palette, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Type, Underline, Eraser, Upload, Users, Workflow, X,
+  History, LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Monitor, Moon, MoreHorizontal, Palette, Paperclip, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Type, Underline, Eraser, Upload, Users, Workflow, X,
 } from 'lucide-react';
 import { api, ApiError } from './api';
 import { docPath, parseDocRoute } from './routing';
@@ -178,6 +178,19 @@ const hexLuminance = (v?: string): number | null => {
   const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
+function relativeTime(ts: number): string {
+  const diff = Math.max(0, Date.now() - ts);
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return '刚刚';
+  if (min < 60) return min + ' 分钟前';
+  const h = Math.floor(min / 60);
+  if (h < 24) return h + ' 小时前';
+  const d = Math.floor(h / 24);
+  if (d < 30) return d + ' 天前';
+  const m = Math.floor(d / 30);
+  if (m < 12) return m + ' 个月前';
+  return Math.floor(m / 12) + ' 年前';
+}
 function textOfBlock(b: any): string {
   const inline = (c: any): string => {
     if (!c) return '';
@@ -356,6 +369,7 @@ export default function App() {
   const [insertQuery, setInsertQuery] = useState('');
   const [tocOpen, setTocOpen] = useState(false);
   const [tocTab, setTocTab] = useState<'outline' | 'search' | 'attachments'>('outline');
+  const [tocActiveId, setTocActiveId] = useState('');
   const [tocQuery, setTocQuery] = useState('');
   const [inlineMathOpen, setInlineMathOpen] = useState(false);
   const [inlineMathDraft, setInlineMathDraft] = useState('E = mc^2');
@@ -530,6 +544,7 @@ export default function App() {
   }, [showToast, syncActiveFromEditor]);
   const openDocFromBlock = useCallback((id: string) => { setSearch(''); void openDoc(id); }, [openDoc]);
   const jumpToTocBlock = useCallback((id: string) => {
+    setTocActiveId(id);
     try {
       const ed = editorRef.current as any;
       ed?.setTextCursorPosition?.(id, 'start');
@@ -1432,38 +1447,51 @@ export default function App() {
               </div>
             </header>
             {tocOpen ? (
-              <aside className='doc-toc-panel' aria-label='文档目录' onClick={(e) => e.stopPropagation()}>
-                <div className='doc-toc-head'><span>目录</span><button type='button' title='关闭目录' aria-label='关闭目录' onClick={() => setTocOpen(false)}><X size={14} /></button></div>
-                <div className='doc-toc-tabs'>
-                  {(['outline', 'search', 'attachments'] as const).map((t) => (
-                    <button key={t} type='button' className={'doc-toc-tab' + (tocTab === t ? ' active' : '')} onClick={() => setTocTab(t)}>{t === 'outline' ? '大纲' : t === 'search' ? '搜索' : '附件'}</button>
-                  ))}
+              <aside className='doc-toc-panel' aria-label='文档目录'>
+                <div className='doc-toc-doc'>
+                  <span className='doc-toc-doc-icon'>{doc.icon || <FileText size={22} />}</span>
+                  <div className='doc-toc-doc-meta'>
+                    <div className='doc-toc-doc-title'>{doc.title || '未命名文档'}</div>
+                    <div className='doc-toc-doc-time'>{relativeTime(doc.updatedAt)}</div>
+                  </div>
+                </div>
+                <div className='doc-toc-tabs' role='tablist'>
+                  <button type='button' role='tab' aria-selected={tocTab === 'outline'} title='目录' aria-label='目录' className={'doc-toc-tab' + (tocTab === 'outline' ? ' active' : '')} onClick={() => setTocTab('outline')}><List size={16} /></button>
+                  <button type='button' role='tab' aria-selected={tocTab === 'attachments'} title='附件' aria-label='附件' className={'doc-toc-tab' + (tocTab === 'attachments' ? ' active' : '')} onClick={() => setTocTab('attachments')}><Paperclip size={16} /></button>
+                  <button type='button' role='tab' aria-selected={tocTab === 'search'} title='搜索' aria-label='搜索' className={'doc-toc-tab' + (tocTab === 'search' ? ' active' : '')} onClick={() => setTocTab('search')}><Search size={16} /></button>
                 </div>
                 {tocTab === 'outline' ? (
-                  tocOutline.length ? (
-                    <div className='doc-toc-list'>
-                      {tocOutline.map((h) => (
-                        <button key={h.id} type='button' className='doc-toc-item' style={{ paddingLeft: 8 + (h.level - 1) * 12 }} onClick={() => jumpToTocBlock(h.id)}><span className='doc-toc-text'>{h.text}</span></button>
-                      ))}
-                    </div>
-                  ) : <div className='doc-toc-empty'>暂无标题</div>
+                  <>
+                    <div className='doc-toc-label'>目录</div>
+                    {tocOutline.length ? (
+                      <div className='doc-toc-list'>
+                        {tocOutline.map((h) => (
+                          <button key={h.id} type='button' className={'doc-toc-item doc-toc-level-' + h.level + (tocActiveId === h.id ? ' active' : '')} onClick={() => jumpToTocBlock(h.id)}>{h.level > 1 ? <FileText size={13} /> : null}<span className='doc-toc-text'>{h.text}</span></button>
+                        ))}
+                      </div>
+                    ) : <div className='doc-toc-empty'>暂无标题</div>}
+                  </>
                 ) : null}
                 {tocTab === 'search' ? (
                   <>
+                    <div className='doc-toc-label'>搜索</div>
                     <div className='doc-toc-search'><Search size={13} /><input value={tocQuery} onChange={(e) => setTocQuery(e.target.value)} placeholder='在文档中查找' aria-label='在文档中查找' /></div>
                     {tocQuery.trim() ? (
-                      tocResults.length ? <div className='doc-toc-list'>{tocResults.map((r) => <button key={r.id} type='button' className='doc-toc-item' onClick={() => jumpToTocBlock(r.id)}><span className='doc-toc-text'>{r.text}</span></button>)}</div> : <div className='doc-toc-empty'>没有匹配内容</div>
+                      tocResults.length ? <div className='doc-toc-list'>{tocResults.map((r) => <button key={r.id} type='button' className={'doc-toc-item' + (tocActiveId === r.id ? ' active' : '')} onClick={() => jumpToTocBlock(r.id)}><FileText size={13} /><span className='doc-toc-text'>{r.text}</span></button>)}</div> : <div className='doc-toc-empty'>没有匹配内容</div>
                     ) : <div className='doc-toc-empty'>输入关键词查找块并跳转</div>}
                   </>
                 ) : null}
                 {tocTab === 'attachments' ? (
-                  tocAttachments.length ? (
-                    <div className='doc-toc-list'>
-                      {tocAttachments.map((a) => (
-                        <button key={a.id} type='button' className='doc-toc-item' onClick={() => jumpToTocBlock(a.id)}><span className='doc-toc-kind'>{a.kind}</span><span className='doc-toc-text'>{a.label}</span></button>
-                      ))}
-                    </div>
-                  ) : <div className='doc-toc-empty'>暂无附件</div>
+                  <>
+                    <div className='doc-toc-label'>附件</div>
+                    {tocAttachments.length ? (
+                      <div className='doc-toc-list'>
+                        {tocAttachments.map((a) => (
+                          <button key={a.id} type='button' className={'doc-toc-item' + (tocActiveId === a.id ? ' active' : '')} onClick={() => jumpToTocBlock(a.id)}><span className='doc-toc-kind'>{a.kind}</span><span className='doc-toc-text'>{a.label}</span></button>
+                        ))}
+                      </div>
+                    ) : <div className='doc-toc-empty'>暂无附件</div>}
+                  </>
                 ) : null}
               </aside>
             ) : null}
