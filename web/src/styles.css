@@ -1499,3 +1499,8 @@ html[data-theme='dark'] .doc-toc-tab.active { background: #34343a; box-shadow: n
 .doc-toc-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--text); font-size: 13px; }
 .doc-toc-empty { padding: 18px 6px; text-align: center; font-size: 12px; color: var(--muted); }
 @media (max-width: 900px) { .main.with-toc .editor-scroll { margin-left: 0; } .doc-toc-panel { width: 288px; max-width: 78vw; background: var(--panel); border-right: 1px solid var(--border); box-shadow: 16px 0 40px rgba(0, 0, 0, .18); } }
+
+/* Info panel property rows: normalized 17px line box so text, select and tag controls are the same height across platforms */
+.info-row { line-height: 17px; min-height: 29px; box-sizing: border-box; }
+.info-row > span:last-child { line-height: 17px; }
+.info-tags .tag-chip { height: 17px; padding: 0 4px 0 7px; line-height: 17px; box-sizing: border-box; }
