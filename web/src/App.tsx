@@ -178,6 +178,12 @@ const hexLuminance = (v?: string): number | null => {
   const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
+function FolderFillIcon() {
+  return <svg width='20' height='20' viewBox='0 0 24 24' fill='currentColor' aria-hidden='true'><path d='M3 6.75A2.75 2.75 0 0 1 5.75 4h3.1c.73 0 1.42.34 1.87.92l.62.8c.32.42.83.66 1.36.66h5.55A2.75 2.75 0 0 1 21 9.13v8.12A2.75 2.75 0 0 1 18.25 20H5.75A2.75 2.75 0 0 1 3 17.25V6.75Z' /></svg>;
+}
+function DocFillIcon() {
+  return <svg width='20' height='20' viewBox='0 0 24 24' fill='none' aria-hidden='true'><path d='M6.5 3.5h7.2L20 9.2v11.3a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 20.5V6a2.5 2.5 0 0 1 2.5-2.5Z' fill='currentColor' /><path d='M8 11.2h8M8 14.4h8M8 17.6h5' stroke='rgba(255,255,255,.85)' strokeWidth='1.4' strokeLinecap='round' /></svg>;
+}
 function relativeTime(ts: number): string {
   const diff = Math.max(0, Date.now() - ts);
   const min = Math.floor(diff / 60000);
@@ -1339,8 +1345,8 @@ export default function App() {
     .filter((g) => g.items.length > 0);
   const sidebarSwitch = doc ? (
     <div className='sidebar-mode-pill' role='tablist' aria-label='侧栏切换'>
-      <button type='button' role='tab' aria-selected={!tocOpen} title='文件夹' aria-label='文件夹' className={'sidebar-mode-tab' + (!tocOpen ? ' active' : '')} onClick={() => setTocOpen(false)}><Folder size={18} /></button>
-      <button type='button' role='tab' aria-selected={tocOpen} title='文档目录' aria-label='文档目录' className={'sidebar-mode-tab' + (tocOpen ? ' active' : '')} onClick={() => setTocOpen(true)}><FileText size={18} /></button>
+      <button type='button' role='tab' aria-selected={!tocOpen} title='文件夹' aria-label='文件夹' className={'sidebar-mode-tab' + (!tocOpen ? ' active' : '')} onClick={() => setTocOpen(false)}><FolderFillIcon /></button>
+      <button type='button' role='tab' aria-selected={tocOpen} title='文档目录' aria-label='文档目录' className={'sidebar-mode-tab' + (tocOpen ? ' active' : '')} onClick={() => setTocOpen(true)}><DocFillIcon /></button>
     </div>
   ) : null;
 
