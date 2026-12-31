@@ -634,6 +634,8 @@ export default function App() {
     : viewFilter.kind === 'folder' ? (viewFilter.id ? (folders.find((f) => f.id === viewFilter.id)?.name || '文件夹') : '未分类')
     : '所有文档';
   const starredDocs = docs.filter((d) => !d.parentId && d.spaceId === spaceId && d.isStarred);
+  const rootDocs = docs.filter((d) => !d.parentId && d.spaceId === spaceId && !d.folderId);
+  const rootOpen = !!openFolders[''];
   const folderCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const d of docs) {
@@ -944,7 +946,11 @@ export default function App() {
     } catch (e) { handleError(e); }
   };
 
-  const openFolder = (id: string) => { setViewFilter({ kind: 'folder', id }); setSearch(''); goHome(); };
+  const openFolder = (id: string) => {
+    setViewFilter({ kind: 'folder', id }); setSearch('');
+    setOpenFolders((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+    goHome();
+  };
   const openTag = (tag: string) => { setViewFilter({ kind: 'tag', tag }); setSearch(''); goHome(); };
 
   const renderFolders = (parentId: string, depth: number): ReactNode[] => {
@@ -953,10 +959,12 @@ export default function App() {
     for (const f of kids) {
       const active = viewFilter.kind === 'folder' && viewFilter.id === f.id;
       const hasKids = folders.some((x) => x.spaceId === spaceId && (x.parentId || '') === f.id);
+      const docsHere = docs.filter((d) => !d.parentId && d.spaceId === spaceId && (d.folderId || '') === f.id);
+      const expandable = hasKids || docsHere.length > 0;
       const open = !!openFolders[f.id];
       out.push(
         <div key={f.id} className={'sb-folder-row' + (active ? ' active' : '')} style={{ paddingLeft: 2 + depth * 16 }}>
-          <button className='sb-caret' onClick={(e) => { e.stopPropagation(); if (hasKids) setOpenFolders((prev) => ({ ...prev, [f.id]: !prev[f.id] })); }}>
+          <button className='sb-caret' aria-label={open ? '收起文件夹' : '展开文件夹'} aria-expanded={expandable ? open : undefined} disabled={!expandable} onClick={(e) => { e.stopPropagation(); if (expandable) setOpenFolders((prev) => ({ ...prev, [f.id]: !prev[f.id] })); }}>
             <ChevronRight size={14} className={open ? 'open' : ''} />
           </button>
           <button className='sb-folder-main' onClick={() => openFolder(f.id)}>
@@ -979,7 +987,17 @@ export default function App() {
           </div>
         );
       }
-      if (open) out.push(...renderFolders(f.id, depth + 1));
+      if (open) {
+        out.push(...renderFolders(f.id, depth + 1));
+        for (const d of docsHere) {
+          out.push(
+            <button key={'fdoc-' + d.id} className={'sb-doc-row sb-folder-doc' + (doc?.id === d.id ? ' active' : '')} style={{ paddingLeft: 30 + depth * 16 }} onClick={() => openFromList(d)}>
+              {d.icon ? <span>{d.icon}</span> : <FileText size={13} />}
+              <span>{d.title || '未命名文档'}</span>
+            </button>
+          );
+        }
+      }
     }
     return out;
   };
@@ -1231,10 +1249,18 @@ export default function App() {
           <section className='sb-section'>
             <div className='sb-title'>文件夹</div>
             <div className={'sb-folder-row' + (viewFilter.kind === 'folder' && !viewFilter.id ? ' active' : '')}>
-              <span className='sb-caret' />
+              <button className='sb-caret' aria-label={rootOpen ? '收起文件夹' : '展开文件夹'} aria-expanded={rootDocs.length ? rootOpen : undefined} disabled={!rootDocs.length} onClick={() => { if (rootDocs.length) setOpenFolders((prev) => ({ ...prev, '': !prev[''] })); }}>
+                <ChevronRight size={14} className={rootOpen ? 'open' : ''} />
+              </button>
               <button className='sb-folder-main' onClick={() => openFolder('')}><Inbox size={16} /><span className='sb-folder-name'>未分类</span></button>
               <span className='sb-folder-count'>{folderCounts.get('') || 0}</span>
             </div>
+            {rootOpen ? rootDocs.map((d) => (
+              <button key={'fdoc-' + d.id} className={'sb-doc-row sb-folder-doc' + (doc?.id === d.id ? ' active' : '')} style={{ paddingLeft: 30 }} onClick={() => openFromList(d)}>
+                {d.icon ? <span>{d.icon}</span> : <FileText size={13} />}
+                <span>{d.title || '未命名文档'}</span>
+              </button>
+            )) : null}
             {renderFolders('', 0)}
             <button className='sb-add-folder' onClick={() => void createFolder()}><Plus size={13} /> 新建文件夹</button>
           </section>

@@ -1799,3 +1799,53 @@ test('insert panel hides stubs, filters by search and inserts distinct divider s
   const reloaded = await page!.locator('.editor-host .bn-block-outer[data-cw-line]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.cwLine));
   assert.deepEqual(reloaded.sort(), ['heading', 'l', 'regular', 'xl']);
 });
+
+test('sidebar folders expand to documents, icon picker is not clipped and no divider line', async () => {
+  const prevOpen = await page!.evaluate(() => localStorage.getItem('cw-open-folders'));
+  await page!.evaluate(() => localStorage.removeItem('cw-open-folders'));
+  try {
+    const spaces = await (await context!.request.get(base + '/api/spaces')).json();
+    const folderRes = await context!.request.post(base + '/api/folders', { data: { name: 'E2E 展开文件夹', icon: '📚', spaceId: spaces[0].id } });
+    assert.equal(folderRes.status(), 201);
+    const folder = await folderRes.json();
+    await createDoc('E2E 文件夹文档', [
+      { id: 'e2e-fd1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '文件夹内容', styles: {} }], children: [] },
+    ], { folderId: folder.id });
+    await page!.goto(base + '/');
+    await page!.waitForSelector('.sidebar', { timeout: 10000 });
+    await page!.waitForTimeout(400);
+    const row = page!.locator('.sb-folder-row', { hasText: 'E2E 展开文件夹' }).first();
+    assert.equal(await row.locator('.sb-caret').isDisabled(), false, 'folder with documents is expandable');
+    assert.equal(await page!.locator('.sb-folder-doc', { hasText: 'E2E 文件夹文档' }).count(), 0);
+    await row.locator('.sb-caret').click();
+    await page!.waitForSelector('.sb-folder-doc:has-text("E2E 文件夹文档")', { timeout: 3000 });
+    assert.equal(await row.locator('.sb-caret').getAttribute('aria-expanded'), 'true');
+    await page!.locator('.sb-folder-doc', { hasText: 'E2E 文件夹文档' }).first().click();
+    await page!.waitForFunction(() => (document.querySelector('.doc-title-input') as HTMLInputElement | null)?.value === 'E2E 文件夹文档', undefined, { timeout: 10000 });
+    await page!.goto(base + '/');
+    await page!.waitForSelector('.sidebar', { timeout: 10000 });
+    await page!.waitForTimeout(300);
+    assert.equal(await page!.locator('.sb-folder-doc', { hasText: 'E2E 文件夹文档' }).count(), 1, 'folder expanded state persists');
+    const folderRow = page!.locator('.sb-folder-row', { hasText: 'E2E 展开文件夹' }).first();
+    await folderRow.hover();
+    await folderRow.locator('button[title="更改图标"]').click();
+    await page!.waitForSelector('.folder-icon-pop', { timeout: 2000 });
+    const clip = await page!.evaluate(() => {
+      const pop = document.querySelector('.folder-icon-pop') as HTMLElement | null;
+      const sidebar = document.querySelector('.sidebar') as HTMLElement | null;
+      const pr = pop?.getBoundingClientRect(); const sr = sidebar?.getBoundingClientRect();
+      return { popRight: pr?.right || 0, sideRight: sr?.right || 0, popWidth: pr?.width || 0, sideWidth: sr?.width || 0, border: sidebar ? getComputedStyle(sidebar).borderRightWidth : '' };
+    });
+    assert.ok(clip.popRight <= clip.sideRight + 1, 'icon popup within sidebar: ' + JSON.stringify(clip));
+    assert.ok(clip.popWidth > 100, 'icon popup has usable width');
+    assert.equal(clip.border, '0px', 'sidebar has no border divider');
+    const rootRow = page!.locator('.sb-folder-row', { hasText: '未分类' }).first();
+    const rootCaret = rootRow.locator('.sb-caret');
+    assert.equal(await rootCaret.isDisabled(), false, 'uncategorized folder has documents to expand');
+    await rootCaret.click();
+    await page!.waitForSelector('.sb-folder-doc', { timeout: 3000 });
+    assert.ok(await page!.locator('.sb-folder-doc').count() > 0, 'uncategorized documents shown');
+  } finally {
+    await page!.evaluate((v) => { if (v === null) localStorage.removeItem('cw-open-folders'); else localStorage.setItem('cw-open-folders', v); }, prevOpen);
+  }
+});
