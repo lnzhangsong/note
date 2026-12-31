@@ -1049,3 +1049,27 @@ test('generic block context menu inserts and deletes paragraphs', async () => {
   await page!.waitForFunction(() => document.querySelectorAll('.editor-host .bn-block-content[data-content-type="paragraph"]').length === 2, undefined, { timeout: 3000 });
   await page!.keyboard.press('Escape');
 });
+
+test('caption block inserts from the panel and exports with caption styling', async () => {
+  const doc = await createDoc('E2E 说明样式', [
+    { id: 'e2e-cap0', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'intro', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  await page!.click('button[title="插入"]');
+  await page!.waitForSelector('.insert-tile', { timeout: 3000 });
+  await page!.locator('.insert-tile[title="说明"]').first().click();
+  await page!.waitForSelector('.editor-host .cw-caption', { timeout: 5000 });
+  await page!.locator('.editor-host .cw-caption').first().click();
+  await page!.keyboard.type('这是说明文字');
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const caption = saved.blocks.find((b: any) => b.type === 'caption');
+  assert.ok(caption, 'caption block saved');
+  assert.match(JSON.stringify(caption.content), /这是说明文字/);
+  const exportRes = await context!.request.get(base + '/api/documents/' + doc.id + '/export/html');
+  const html = await exportRes.text();
+  assert.ok(html.includes('class="caption"'), 'caption markup in HTML export');
+  await page!.keyboard.press('Escape');
+});

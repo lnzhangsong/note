@@ -102,6 +102,7 @@ function renderBlock(block: Block, options: ExportOptions): string {
     }
     case 'divider': return `<hr>${children}`;
     case 'pageBreak': return '<div class="page-break"></div>';
+    case 'caption': return `<p class="caption">${inner || '&nbsp;'}</p>${children}`;
     case 'toggleListItem': return `<details><summary>${inner || '&nbsp;'}</summary>${children}</details>`;
     case 'pageLink': {
       const docId = String(props.docId || '');
@@ -190,6 +191,7 @@ const DOC_CSS = [
   '  .bookmark-text small { font-size: 11px; opacity: .6; }',
   '  mark { color: inherit; }',
   '  details { margin: 8px 0; } summary { cursor: pointer; }',
+  '  .caption { font-size: 13px; line-height: 1.6; color: #6e6e73; }',
   '  .page-break { height: 0; margin: 28px 0; border-top: 1px dashed rgba(127,127,127,.4); break-after: page; page-break-after: always; }',
   '  @media (max-width: 640px) { .doc { margin: 12px; padding: 24px 18px; } }',
   '  @media print { body { background: #fff; } .page-break { border: 0; margin: 0; } .doc { box-shadow: none; margin: 0; max-width: none; border-radius: 0; padding: 0; } }',

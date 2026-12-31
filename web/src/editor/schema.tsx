@@ -32,6 +32,14 @@ export const CalloutBlock = createReactBlockSpec(
   },
 );
 
+export const CaptionBlock = createReactBlockSpec(
+  { type: 'caption', propSchema: {}, content: 'inline' },
+  {
+    render: (props) => <div className='cw-caption' data-placeholder='输入说明文字' ref={props.contentRef} />,
+    toExternalHTML: (props) => <p className='cw-caption'><span ref={props.contentRef} /></p>,
+  },
+);
+
 /* ---------------- Math (KaTeX) ---------------- */
 function MathPreview({ source }: { source: string }) {
   const html = useMemo(() => {
@@ -222,7 +230,7 @@ const codeBlockWithTheme = (() => {
 
 export const editorSchema = BlockNoteSchema.create({
   blockSpecs: withLayoutProps({
-    ...defaultBlockSpecs, codeBlock: codeBlockWithTheme, pageBreak: createPageBreakBlockSpec(), callout: CalloutBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(),
+    ...defaultBlockSpecs, codeBlock: codeBlockWithTheme, pageBreak: createPageBreakBlockSpec(), callout: CalloutBlock(), caption: CaptionBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(),
   }),
 });
 

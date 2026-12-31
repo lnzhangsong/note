@@ -5,7 +5,7 @@ import { useCreateBlockNote, SuggestionMenuController, getDefaultReactSlashMenuI
 import { BlockNoteView } from '@blocknote/mantine';
 import { defaultToggledState } from '@blocknote/core';
 import { zh } from '@blocknote/core/locales';
-import { ArrowDown, ArrowUp, Bookmark, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Lightbulb, Link2, Maximize2, MoreHorizontal, Sigma, Table, Trash2, Workflow, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bookmark, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, FileText, Lightbulb, Link2, Maximize2, MoreHorizontal, Sigma, Table, Trash2, Workflow, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { api } from './api';
 import { editorSchema, editorExtensions, DocNavContext } from './editor/schema';
 import { observeRichLayout } from './editor/richLayout';
@@ -317,6 +317,7 @@ const hostRef = useRef<HTMLDivElement>(null);
     { title: '提示块', subtext: '带图标的彩色提示框', aliases: ['callout', '提示', '提示块'], group: '自定义', icon: <Lightbulb size={18} />, onItemClick: () => insertSlashBlock({ type: 'callout', props: { icon: '💡', tone: 'yellow' } }) },
     { title: '公式（TeX）', subtext: '插入块级数学公式', aliases: ['math', 'formula', 'latex', 'tex', '公式'], group: '自定义', icon: <Sigma size={18} />, onItemClick: () => insertSlashBlock({ type: 'math', content: 'E = mc^2' }) },
     { title: 'Mermaid 图表', subtext: '用文本创建流程图或图表', aliases: ['mermaid', 'diagram', 'chart', '流程图', '图表'], group: '自定义', icon: <Workflow size={18} />, onItemClick: () => insertSlashBlock({ type: 'mermaid', content: 'graph TD\n  A[开始] --> B[完成]' }) },
+    { title: '说明', subtext: '较小的灰色说明文字', aliases: ['caption', 'note', '说明', 'caption text'], group: '自定义', icon: <FileText size={18} />, onItemClick: () => insertSlashBlock({ type: 'caption' }) },
     { title: '智能链接', subtext: '带标题、描述和封面的链接卡片', aliases: ['bookmark', 'link', '链接', '书签', '智能链接'], group: '自定义', icon: <Bookmark size={18} />, onItemClick: () => insertSlashBlock({ type: 'bookmark', props: { url: '' } }) },
   ];
   const getSlashItems = async (query: string): Promise<DefaultReactSuggestionItem[]> => {

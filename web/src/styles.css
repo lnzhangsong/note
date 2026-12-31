@@ -498,6 +498,10 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 /* Lightbox caption / alt editing */
 .cw-lightbox-panel img { max-height: 74vh; }
 
+/* Caption / note text block */
+.editor-host .cw-caption { flex: 1 1 0%; min-width: 0; font-size: 13px; line-height: 1.6; color: var(--muted); padding: 2px 0; }
+.editor-host .cw-caption:empty::before { content: attr(data-placeholder); color: var(--muted); opacity: .6; pointer-events: none; }
+
 /* Generic block context menu */
 .cw-block-ctx { position: fixed; z-index: 260; width: 190px; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
 

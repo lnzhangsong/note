@@ -118,7 +118,7 @@ const INSERT_GROUPS: { title: string; items: { label: string; preview: string; a
     { label: '中标题', preview: 'h3', action: 'h3' },
     { label: '小标题', preview: 'st', action: 'st' },
     { label: '正文', preview: 'body', action: 'paragraph' },
-    { label: '说明', preview: 'ca', action: 'stub', note: '说明文字样式尚未实现' },
+    { label: '说明', preview: 'ca', action: 'caption' },
   ] },
 ];
 
@@ -524,6 +524,7 @@ export default function App() {
         case 'file': pickAndInsertFile('file'); break;
         case 'code': insertPartial({ type: 'codeBlock' }); break;
         case 'pagebreak': insertPartial({ type: 'pageBreak' }); break;
+        case 'caption': insertPartial({ type: 'caption' }); break;
         case 'table': setTablePickerOpen(true); break;
         case 'divider': insertPartial({ type: 'divider' }); break;
         case 'h1': insertPartial({ type: 'heading', props: { level: 1 } }); break;
