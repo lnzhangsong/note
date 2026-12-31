@@ -2012,14 +2012,18 @@ test('document outline panel lists headings, searches blocks and jumps to target
   await page!.goto(base + '/doc/' + doc.id);
   await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
   await page!.waitForTimeout(500);
-  await page!.click('button[title="目录"]');
+  const widthBefore = await page!.evaluate(() => document.querySelector('.editor-scroll')?.getBoundingClientRect().width || 0);
+  await page!.click('.doc-topbar button[title="目录"]');
   await page!.waitForSelector('.doc-toc-panel', { timeout: 3000 });
+  assert.equal(await page!.locator('aside.sidebar.doc-toc-panel').count(), 1, 'outline lives in the left sidebar slot');
+  assert.equal(await page!.locator('.sidebar .sb-nav').first().isVisible(), false, 'global sidebar is replaced while outline is open');
+  const widthAfter = await page!.evaluate(() => document.querySelector('.editor-scroll')?.getBoundingClientRect().width || 0);
+  assert.ok(Math.abs(widthAfter - widthBefore) <= 1, 'content area width must not shrink: ' + widthBefore + ' -> ' + widthAfter);
   assert.equal(await page!.locator('.doc-toc-doc-title').innerText(), 'E2E 目录面板');
   assert.equal(await page!.locator('.doc-toc-tab').count(), 3);
   const items = await page!.locator('.doc-toc-item').allInnerTexts();
   assert.deepEqual(items.map((t) => t.trim()), ['开头标题', '第二节', '底部标题']);
-  const margin = await page!.evaluate(() => { const s = document.querySelector('.editor-scroll'); return s ? parseFloat(getComputedStyle(s).marginLeft) : 0; });
-  assert.ok(margin >= 200, 'editor content shifts right for the outline panel: ' + margin);
+
   await page!.locator('.doc-toc-item', { hasText: '底部标题' }).click();
   await page!.waitForFunction(() => { const s = document.querySelector('.editor-scroll'); const el = document.querySelector('.editor-host .bn-block-outer[data-id="e2e-toc-h3"]'); if (!s || !el) return false; const sr = s.getBoundingClientRect(); const er = el.getBoundingClientRect(); return s.scrollTop > 50 && er.top >= sr.top - 80 && er.top < sr.bottom; }, undefined, { timeout: 4000 });
   await page!.locator('.doc-toc-tab[title="搜索"]').click();
@@ -2029,8 +2033,7 @@ test('document outline panel lists headings, searches blocks and jumps to target
   await page!.waitForSelector('.doc-toc-empty', { timeout: 2000 });
   await page!.locator('.doc-toc-tab[title="附件"]').click();
   await page!.waitForFunction(() => (document.querySelector('.doc-toc-list')?.textContent || '').includes('测试图片'), undefined, { timeout: 3000 });
-  await page!.click('button[title="目录"]');
+  await page!.click('.doc-topbar button[title="目录"]');
   await page!.waitForSelector('.doc-toc-panel', { state: 'hidden', timeout: 2000 });
-  const marginAfter = await page!.evaluate(() => { const s = document.querySelector('.editor-scroll'); return s ? parseFloat(getComputedStyle(s).marginLeft) : 0; });
-  assert.equal(marginAfter, 0);
+  assert.equal(await page!.locator('.sidebar .sb-nav').first().isVisible(), true, 'global sidebar returns after closing outline');
 });
