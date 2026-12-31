@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { DefaultReactSuggestionItem } from '@blocknote/react';
-import { useCreateBlockNote, SuggestionMenuController } from '@blocknote/react';
+import { useCreateBlockNote, SuggestionMenuController, getDefaultReactSlashMenuItems } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import { defaultToggledState } from '@blocknote/core';
 import { zh } from '@blocknote/core/locales';
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Link2, Maximize2, MoreHorizontal, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bookmark, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Lightbulb, Link2, Maximize2, MoreHorizontal, Sigma, Table, Trash2, Workflow, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { api } from './api';
 import { editorSchema, editorExtensions, DocNavContext } from './editor/schema';
 import { observeRichLayout } from './editor/richLayout';
@@ -270,6 +270,48 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
     }));
   };
   const cancelCodeHide = () => { if (codeHideTimer.current !== null) { window.clearTimeout(codeHideTimer.current); codeHideTimer.current = null; } };
+  const insertSlashBlock = (block: any) => {
+    try {
+      const cursor = (editor as any).getTextCursorPosition?.();
+      const ref = cursor?.block;
+      if (!ref) { (editor as any).insertBlocks([block]); return; }
+      const inserted = (editor as any).insertBlocks([block], ref, 'after');
+      const parts = Array.isArray(ref.content) ? ref.content : [];
+      const emptyParagraph = ref.type === 'paragraph' && parts.every((part: any) => !String(part?.text || '').trim());
+      if (emptyParagraph) { try { (editor as any).removeBlocks([ref]); } catch { /* ignore */ } }
+      const target = inserted?.[0] || (editor as any).getTextCursorPosition?.()?.block;
+      if (target) { try { (editor as any).setTextCursorPosition(target, 'end'); } catch { /* ignore */ } }
+    } catch { /* ignore */ }
+  };
+  const makeTableBlock = (rows: number, cols: number) => ({
+    type: 'table',
+    content: { type: 'tableContent', rows: Array.from({ length: rows }, () => ({ cells: Array.from({ length: cols }, () => '') })) },
+  });
+  const customSlashItems: DefaultReactSuggestionItem[] = [
+    { title: '提示块', subtext: '带图标的彩色提示框', aliases: ['callout', '提示', '提示块'], group: '自定义', icon: <Lightbulb size={18} />, onItemClick: () => insertSlashBlock({ type: 'callout', props: { icon: '💡', tone: 'yellow' } }) },
+    { title: '公式（TeX）', subtext: '插入块级数学公式', aliases: ['math', 'formula', 'latex', 'tex', '公式'], group: '自定义', icon: <Sigma size={18} />, onItemClick: () => insertSlashBlock({ type: 'math', content: 'E = mc^2' }) },
+    { title: 'Mermaid 图表', subtext: '用文本创建流程图或图表', aliases: ['mermaid', 'diagram', 'chart', '流程图', '图表'], group: '自定义', icon: <Workflow size={18} />, onItemClick: () => insertSlashBlock({ type: 'mermaid', content: 'graph TD\n  A[开始] --> B[完成]' }) },
+    { title: '智能链接', subtext: '带标题、描述和封面的链接卡片', aliases: ['bookmark', 'link', '链接', '书签', '智能链接'], group: '自定义', icon: <Bookmark size={18} />, onItemClick: () => insertSlashBlock({ type: 'bookmark', props: { url: '' } }) },
+  ];
+  const getSlashItems = async (query: string): Promise<DefaultReactSuggestionItem[]> => {
+    const q = (query || '').trim();
+    const size = q.match(/^([1-9])\s*[x×]\s*([1-9])$/i);
+    if (size) {
+      const rows = Number(size[1]); const cols = Number(size[2]);
+      return [{
+        title: `创建 ${rows} × ${cols} 表格`,
+        subtext: '按指定行列数插入表格',
+        aliases: [q],
+        group: '自定义',
+        icon: <Table size={18} />,
+        onItemClick: () => insertSlashBlock(makeTableBlock(rows, cols)),
+      }];
+    }
+    const all = [...(getDefaultReactSlashMenuItems(editor as any) as DefaultReactSuggestionItem[]), ...customSlashItems];
+    if (!q) return all;
+    const lower = q.toLowerCase();
+    return all.filter((item) => [item.title, item.subtext || '', ...(item.aliases || [])].join(' ').toLowerCase().includes(lower));
+  };
   const scheduleCodeHide = () => { cancelCodeHide(); codeHideTimer.current = window.setTimeout(() => { setCodeMenuOpen(false); setCodeTip(null); }, 260); };
   const onEditorMouseMove = (e: ReactMouseEvent<HTMLDivElement>) => {
     const content = (e.target as HTMLElement).closest?.('.bn-block-content[data-content-type="codeBlock"]') as HTMLElement | null;
@@ -394,8 +436,9 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
         const index = Math.max(0, imgs.indexOf(img));
         setLightbox({ items: items.length ? items : [{ blockId: '', src: img.currentSrc || img.src, alt: img.alt || '', caption: '' }], index, zoomed: false });
       }}>
-        <BlockNoteView editor={editor} theme='light' onChange={handleChange}>
+        <BlockNoteView editor={editor} theme='light' onChange={handleChange} slashMenu={false}>
           <SuggestionMenuController triggerCharacter='@' getItems={getMentionItems} />
+          <SuggestionMenuController triggerCharacter='/' getItems={getSlashItems} shouldOpen={(tr: any) => !tr.selection.$from.parent.type.isInGroup('tableContent')} />
         </BlockNoteView>
         <CodeBlockOverlay hostRef={hostRef} />
         {linkedRect ? <div className='cw-block-linked-ring' style={{ top: linkedRect.top, left: linkedRect.left, width: linkedRect.width, height: linkedRect.height }} /> : null}

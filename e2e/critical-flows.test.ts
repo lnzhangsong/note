@@ -772,3 +772,50 @@ test('insert panel image and file items upload and insert blocks', async () => {
   assert.ok(saved.blocks.some((b: any) => b.type === 'file' && b.props.name === 'note.txt'), 'file block saved');
   await page!.keyboard.press('Escape');
 });
+
+test('slash menu exposes custom blocks and inserts a math block', async () => {
+  const doc = await createDoc('E2E 斜杠菜单自定义块', [
+    { id: 'e2e-sl1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'slash here', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  const para = page!.locator('.editor-host .bn-block-content[data-content-type="paragraph"] .bn-inline-content').first();
+  await para.click(); await page!.keyboard.press('End'); await page!.keyboard.press('Enter'); await page!.keyboard.type('/');
+  await page!.waitForSelector('.bn-suggestion-menu', { timeout: 3000 });
+  const allText = await page!.locator('.bn-suggestion-menu').innerText();
+  for (const item of ['提示块', '公式（TeX）', 'Mermaid 图表', '智能链接', '代码块']) assert.ok(allText.includes(item), 'slash menu missing ' + item);
+  await page!.keyboard.type('math');
+  await page!.waitForFunction(() => { const m = document.querySelector('.bn-suggestion-menu'); return !!m && !!m.textContent?.includes('公式（TeX）') && !m.textContent?.includes('代码块'); }, undefined, { timeout: 3000 });
+  await page!.locator('.bn-suggestion-menu-item:has-text("公式（TeX）")').click();
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="math"]', { timeout: 5000 });
+  await page!.keyboard.press('Escape');
+});
+
+test('slash menu filters default items and supports /4x4 table sizing', async () => {
+  const doc = await createDoc('E2E 斜杠菜单建表', [
+    { id: 'e2e-sl2', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'table slash', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  const para = page!.locator('.editor-host .bn-block-content[data-content-type="paragraph"] .bn-inline-content').first();
+  await para.click(); await page!.keyboard.press('End'); await page!.keyboard.press('Enter'); await page!.keyboard.type('/code');
+  await page!.waitForSelector('.bn-suggestion-menu', { timeout: 3000 });
+  await page!.waitForFunction(() => { const m = document.querySelector('.bn-suggestion-menu'); return !!m && !!m.textContent?.includes('代码块') && !m.textContent?.includes('标题'); }, undefined, { timeout: 3000 });
+  await page!.keyboard.press('Escape');
+  for (let i = 0; i < 5; i++) await page!.keyboard.press('Backspace');
+  await page!.keyboard.type('/4x4');
+  await page!.waitForSelector('.bn-suggestion-menu', { timeout: 3000 });
+  await page!.waitForFunction(() => !!document.querySelector('.bn-suggestion-menu')?.textContent?.includes('创建 4 × 4 表格'), undefined, { timeout: 3000 });
+  await page!.locator('.bn-suggestion-menu-item:has-text("创建 4 × 4 表格")').click();
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="table"]', { timeout: 5000 });
+  const dims = await page!.evaluate(() => { const t = document.querySelector('.editor-host table'); return { rows: t?.rows.length || 0, cols: t?.rows[0]?.cells.length || 0 }; });
+  assert.deepEqual(dims, { rows: 4, cols: 4 });
+  await page!.waitForTimeout(1300);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const table = saved.blocks.find((b: any) => b.type === 'table');
+  assert.equal(table?.content?.rows?.length, 4);
+  assert.equal(table?.content?.rows?.[0]?.cells?.length, 4);
+  await page!.keyboard.press('Escape');
+});
