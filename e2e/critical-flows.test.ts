@@ -996,3 +996,32 @@ test('page breaks insert from the panel, slash menu and HTML export', async () =
   assert.ok(html.includes('page-break-after: always'), 'page break CSS in HTML export');
   await page!.keyboard.press('Escape');
 });
+
+test('table cells merge from the selection capsule and split from the context menu', async () => {
+  const doc = await createDoc('E2E 表格合并拆分', [
+    { id: 'e2e-ms1', type: 'table', content: { type: 'tableContent', rows: [{ cells: ['A', 'B'] }, { cells: ['C', 'D'] }] }, children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host table', { timeout: 10000 });
+  await page!.locator('.editor-host table').scrollIntoViewIfNeeded();
+  await page!.waitForTimeout(300);
+  const cells = page!.locator('.editor-host table td');
+  const b1 = await cells.nth(0).boundingBox(); const b2 = await cells.nth(1).boundingBox();
+  assert.ok(b1 && b2, 'cell boxes');
+  await page!.mouse.click(b1!.x + b1!.width / 2, b1!.y + b1!.height / 2);
+  await page!.keyboard.down('Shift');
+  await page!.mouse.click(b2!.x + b2!.width / 2, b2!.y + b2!.height / 2);
+  await page!.keyboard.up('Shift');
+  await page!.waitForSelector('.sel-table-merge', { timeout: 3000 });
+  await page!.click('.sel-table-merge');
+  await page!.waitForSelector('.editor-host table td[colspan="2"]', { timeout: 3000 });
+  const merged = page!.locator('.editor-host table td[colspan="2"]').first();
+  await merged.click({ button: 'right' });
+  await page!.waitForSelector('.cw-table-ctx', { timeout: 3000 });
+  assert.match(await page!.locator('.cw-table-ctx').innerText(), /拆分单元格/);
+  await page!.locator('.cw-table-ctx button:has-text("拆分单元格")').click();
+  await page!.waitForFunction(() => !document.querySelector('.editor-host table td[colspan="2"]'), undefined, { timeout: 3000 });
+  const dims = await page!.evaluate(() => { const t = document.querySelector('.editor-host table'); return { rows: t?.rows.length || 0, cols: t?.rows[0]?.cells.length || 0 }; });
+  assert.deepEqual(dims, { rows: 2, cols: 2 });
+  await page!.keyboard.press('Escape');
+});

@@ -336,7 +336,7 @@ export default function App() {
   const [infoTab, setInfoTab] = useState<'info' | 'actions'>('info');
   const [showStylePresets, setShowStylePresets] = useState(false);
   const [styleColorMenu, setStyleColorMenu] = useState<string | null>(null);
-  const [selCapsule, setSelCapsule] = useState<{ quote: string } | null>(null);
+  const [selCapsule, setSelCapsule] = useState<{ quote: string; tableMerge?: boolean } | null>(null);
   const [capsuleMoreOpen, setCapsuleMoreOpen] = useState(false);
   const [backlinks, setBacklinks] = useState<DocMeta[]>([]);
   const [loadingDoc, setLoadingDoc] = useState(false);
@@ -539,6 +539,14 @@ export default function App() {
       }
     } catch (e) { handleError(e); }
   }, [insertPartial, handleError, pickAndInsertFile]);
+  const mergeSelectedTableCells = () => {
+    const ed = editorRef.current as any;
+    if (!ed) return;
+    try {
+      const ext = ed.getExtension?.('table-behavior');
+      if (ext?.mergeCells?.()) { setSelCapsule(null); setCapsuleMoreOpen(false); }
+    } catch { /* ignore */ }
+  };
 
   useEffect(() => {
     const id = doc?.id;
@@ -1088,7 +1096,9 @@ export default function App() {
       const node = sel.anchorNode;
       const el = node ? (node.nodeType === 1 ? (node as Element) : node.parentElement) : null;
       if (!el || !el.closest('.editor-host')) { setSelCapsule(null); setCapsuleMoreOpen(false); return; }
-      setSelCapsule({ quote: text.slice(0, 200) });
+      let tableMerge = false;
+      try { tableMerge = !!(editorRef.current as any)?.getExtension?.('table-behavior')?.getMergeDirection?.(); } catch { /* ignore */ }
+      setSelCapsule({ quote: text.slice(0, 200), tableMerge });
     };
     document.addEventListener('selectionchange', onSel);
     return () => document.removeEventListener('selectionchange', onSel);
@@ -1480,6 +1490,7 @@ export default function App() {
                 <div className='sel-capsule' onMouseDown={(e) => e.preventDefault()}>
                   <button title='添加回应' onClick={() => showToast('回应功能尚未实现')}><SmilePlus size={19} /></button>
                   <button title='添加评论' onClick={() => showToast('评论功能尚未实现')}><MessageSquarePlus size={19} /></button>
+                  {selCapsule.tableMerge ? <button title='合并单元格' className='sel-table-merge' onClick={mergeSelectedTableCells}>合并</button> : null}
                   <span className='sel-divider' />
                   <button title='打开助手' onClick={() => showToast('AI 助手尚未接入')}><span className='sel-arrow'><ArrowRight size={14} /></span></button>
                   <span className='sel-divider' />

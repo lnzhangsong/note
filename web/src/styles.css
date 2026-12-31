@@ -498,6 +498,9 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 /* Lightbox caption / alt editing */
 .cw-lightbox-panel img { max-height: 74vh; }
 
+/* Table merge action inside the selection capsule */
+.sel-capsule .sel-table-merge { width: auto; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+
 /* Page break block (print) */
 @media print {
   .doc-page .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='pageBreak']) { break-after: page; page-break-after: always; }

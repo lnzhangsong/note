@@ -49,7 +49,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [codeLinkCopied, setCodeLinkCopied] = useState(false);
   const [codeFullscreen, setCodeFullscreen] = useState<{ label: string; html: string; text: string } | null>(null);
   const [linkedRect, setLinkedRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
-  const [cellMenu, setCellMenu] = useState<{ x: number; y: number; blockId: string; rowIndex: number; columnIndex: number } | null>(null);
+  const [cellMenu, setCellMenu] = useState<{ x: number; y: number; blockId: string; rowIndex: number; columnIndex: number; canSplit: boolean } | null>(null);
   const codeHideTimer = useRef<number | null>(null);
 const hostRef = useRef<HTMLDivElement>(null);
   const dragImageRef = useRef<{ blockId: string; groupEl: Element } | null>(null);
@@ -451,7 +451,7 @@ const hostRef = useRef<HTMLDivElement>(null);
   };
   const toggleLightboxZoom = () => setLightbox((prev) => (prev ? { ...prev, zoomed: !prev.zoomed } : prev));
   const currentImage = lightbox?.items[lightbox.index] || null;
-  const runTableCellCommand = (command: 'row-before' | 'row-after' | 'row-delete' | 'col-before' | 'col-after' | 'col-delete') => {
+  const runTableCellCommand = (command: 'row-before' | 'row-after' | 'row-delete' | 'col-before' | 'col-after' | 'col-delete' | 'split') => {
     if (!cellMenu) return;
     try {
       const ext = (editor as any).getExtension?.('table-behavior');
@@ -463,6 +463,7 @@ const hostRef = useRef<HTMLDivElement>(null);
         else if (command === 'col-before') ext.insertColumn?.({ id: blockId, columnIndex, side: 'before' });
         else if (command === 'col-after') ext.insertColumn?.({ id: blockId, columnIndex, side: 'after' });
         else if (command === 'col-delete') ext.deleteColumn?.({ id: blockId, columnIndex });
+        else if (command === 'split') ext.splitCell?.({ id: blockId, targetCell: { row: rowIndex, col: columnIndex } });
       }
     } catch { /* ignore */ }
     setCellMenu(null);
@@ -477,7 +478,9 @@ const hostRef = useRef<HTMLDivElement>(null);
     e.preventDefault();
     e.stopPropagation();
     const columnIndex = Array.from(row.cells).slice(0, cell.cellIndex).reduce((n, c) => n + Math.max(1, c.colSpan || 1), 0);
-    setCellMenu({ x: Math.min(window.innerWidth - 200, e.clientX), y: Math.min(window.innerHeight - 240, e.clientY), blockId, rowIndex: row.rowIndex, columnIndex });
+    let canSplit = false;
+    try { const ext = (editor as any).getExtension?.('table-behavior'); canSplit = !!ext?.canSplitCell?.({ id: blockId, targetCell: { row: row.rowIndex, col: columnIndex } }); } catch { /* ignore */ }
+    setCellMenu({ x: Math.min(window.innerWidth - 200, e.clientX), y: Math.min(window.innerHeight - 240, e.clientY), blockId, rowIndex: row.rowIndex, columnIndex, canSplit });
   };
   const clearImageDrop = () => { document.querySelectorAll('.cw-image-drop-before, .cw-image-drop-after').forEach((el) => el.classList.remove('cw-image-drop-before', 'cw-image-drop-after')); };
   const onEditorDragStartCapture = (e: ReactDragEvent<HTMLDivElement>) => {
@@ -582,6 +585,12 @@ const hostRef = useRef<HTMLDivElement>(null);
           <button className='cw-code-menu-item' onClick={() => runTableCellCommand('col-before')}>在左侧插入列</button>
           <button className='cw-code-menu-item' onClick={() => runTableCellCommand('col-after')}>在右侧插入列</button>
           <button className='cw-code-menu-item' onClick={() => runTableCellCommand('col-delete')}>删除列</button>
+          {cellMenu.canSplit ? (
+            <>
+              <div className='cw-code-menu-sep' />
+              <button className='cw-code-menu-item' onClick={() => runTableCellCommand('split')}>拆分单元格</button>
+            </>
+          ) : null}
         </div>
       ) : null}
       {lightbox && currentImage ? (
