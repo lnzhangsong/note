@@ -5,7 +5,7 @@ import { useCreateBlockNote, SuggestionMenuController } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import { defaultToggledState } from '@blocknote/core';
 import { zh } from '@blocknote/core/locales';
-import { ArrowDown, ArrowUp, Check, Copy, ExternalLink, Link2, Maximize2, MoreHorizontal, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Link2, Maximize2, MoreHorizontal, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { api } from './api';
 import { editorSchema, editorExtensions, DocNavContext } from './editor/schema';
 import { observeRichLayout } from './editor/richLayout';
@@ -13,6 +13,9 @@ import { CODE_LANGS, codeLabel } from './editor/codeLanguages';
 import { CodeBlockOverlay } from './editor/CodeBlockOverlay';
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
+type LightboxItem = { blockId: string; src: string; alt: string; caption: string };
+type LightboxState = { items: LightboxItem[]; index: number; zoomed: boolean };
 
 export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, mentionDocs, skipUnmountSaveRef }: {
   docId: string; blocks: any[]; saveBlocks: (id: string, blocks: any[]) => Promise<void>; onReady: (editor: any) => void; onStatus: (s: SaveState) => void; onOpenDoc: (id: string) => void; mentionDocs: { id: string; title: string; icon: string }[]; skipUnmountSaveRef?: { current: boolean };
@@ -38,7 +41,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [linkEditing, setLinkEditing] = useState(false);
   const [linkDraft, setLinkDraft] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
-  const [lightbox, setLightbox] = useState<{ blockId: string; src: string; alt: string; caption: string } | null>(null);
+  const [lightbox, setLightbox] = useState<LightboxState | null>(null);
   const [codeTip, setCodeTip] = useState<{ blockId: string; top: number; left: number; language: string; text: string } | null>(null);
   const [codeMenuOpen, setCodeMenuOpen] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
@@ -50,7 +53,15 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [revealed, setRevealed] = useState(false);
   useEffect(() => {
     if (!lightbox) return;
-    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setLightbox(null); };
+    const onKey = (ev: KeyboardEvent) => {
+      const target = ev.target as HTMLElement | null;
+      const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      if (ev.key === 'Escape') { setLightbox(null); return; }
+      if (typing) return;
+      if (ev.key === 'ArrowLeft') setLightbox((prev) => (prev && prev.items.length > 1 ? { ...prev, index: (prev.index - 1 + prev.items.length) % prev.items.length, zoomed: false } : prev));
+      else if (ev.key === 'ArrowRight') setLightbox((prev) => (prev && prev.items.length > 1 ? { ...prev, index: (prev.index + 1) % prev.items.length, zoomed: false } : prev));
+      else if (ev.key === 'z' || ev.key === 'Z') setLightbox((prev) => (prev ? { ...prev, zoomed: !prev.zoomed } : prev));
+    };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [lightbox]);
@@ -348,24 +359,40 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   };
   const updateImageField = (field: 'caption' | 'name', value: string) => {
     if (!lightbox) return;
-    setLightbox((prev) => (prev ? { ...prev, ...(field === 'caption' ? { caption: value } : { alt: value }) } : prev));
+    const current = lightbox.items[lightbox.index];
+    if (!current) return;
+    setLightbox((prev) => {
+      if (!prev) return prev;
+      return { ...prev, items: prev.items.map((item, i) => (i === prev.index ? { ...item, ...(field === 'caption' ? { caption: value } : { alt: value }) } : item)) };
+    });
     try {
-      const block = (editor as any).getBlock?.(lightbox.blockId);
+      const block = (editor as any).getBlock?.(current.blockId);
       if (block) (editor as any).updateBlock(block, { props: { ...block.props, [field]: value } });
     } catch { /* ignore */ }
   };
+  const stepLightbox = (delta: number) => {
+    setLightbox((prev) => {
+      if (!prev || prev.items.length < 2) return prev;
+      return { ...prev, index: (prev.index + delta + prev.items.length) % prev.items.length, zoomed: false };
+    });
+  };
+  const toggleLightboxZoom = () => setLightbox((prev) => (prev ? { ...prev, zoomed: !prev.zoomed } : prev));
+  const currentImage = lightbox?.items[lightbox.index] || null;
   return (
     <DocNavContext.Provider value={navValue}>
       <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onMouseMove={onEditorMouseMove} onMouseLeave={scheduleCodeHide} onDoubleClick={(e) => {
         const img = (e.target as HTMLElement).closest?.('img.bn-visual-media') as HTMLImageElement | null;
         if (!img) return;
-        let caption = ''; let blockId = '';
-        try {
-          const outer = img.closest('.bn-block-outer');
-          blockId = outer?.getAttribute('data-id') || '';
-          caption = String((editor as any).getBlock?.(blockId)?.props?.caption || '');
-        } catch { /* ignore */ }
-        setLightbox({ blockId, src: img.currentSrc || img.src, alt: img.alt || '', caption });
+        const imgs = Array.from(hostRef.current?.querySelectorAll('img.bn-visual-media') || []) as HTMLImageElement[];
+        const items = imgs.map((el) => {
+          const outer = el.closest('.bn-block-outer');
+          const id = outer?.getAttribute('data-id') || '';
+          let caption = '';
+          try { caption = String((editor as any).getBlock?.(id)?.props?.caption || ''); } catch { /* ignore */ }
+          return { blockId: id, src: el.currentSrc || el.src, alt: el.alt || '', caption };
+        });
+        const index = Math.max(0, imgs.indexOf(img));
+        setLightbox({ items: items.length ? items : [{ blockId: '', src: img.currentSrc || img.src, alt: img.alt || '', caption: '' }], index, zoomed: false });
       }}>
         <BlockNoteView editor={editor} theme='light' onChange={handleChange}>
           <SuggestionMenuController triggerCharacter='@' getItems={getMentionItems} />
@@ -390,14 +417,27 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
           )}
         </div>
       ) : null}
-      {lightbox ? (
+      {lightbox && currentImage ? (
         <div className='cw-lightbox' role='dialog' aria-label='图片预览' onClick={() => setLightbox(null)}>
-          <button className='cw-lightbox-close' title='关闭' onClick={(e) => { e.stopPropagation(); setLightbox(null); }}><X size={20} /></button>
+          <div className='cw-lightbox-tools' onClick={(e) => e.stopPropagation()}>
+            {lightbox.items.length > 1 ? (
+              <>
+                <button type='button' className='cw-lightbox-tool cw-lightbox-nav prev' title='上一张' onClick={() => stepLightbox(-1)}><ChevronLeft size={18} /></button>
+                <span className='cw-lightbox-count'>{lightbox.index + 1} / {lightbox.items.length}</span>
+                <button type='button' className='cw-lightbox-tool cw-lightbox-nav next' title='下一张' onClick={() => stepLightbox(1)}><ChevronRight size={18} /></button>
+              </>
+            ) : null}
+            <button type='button' className='cw-lightbox-tool' title={lightbox.zoomed ? '还原大小' : '放大'} onClick={toggleLightboxZoom}>{lightbox.zoomed ? <ZoomOut size={17} /> : <ZoomIn size={17} />}</button>
+            <a className='cw-lightbox-tool' title='下载图片' href={currentImage.src} download={currentImage.alt || 'image'} onClick={(e) => e.stopPropagation()}><Download size={17} /></a>
+            <button type='button' className='cw-lightbox-tool' title='关闭' onClick={() => setLightbox(null)}><X size={18} /></button>
+          </div>
           <div className='cw-lightbox-panel' onClick={(e) => e.stopPropagation()}>
-            <img src={lightbox.src} alt={lightbox.alt} />
+            <div className={'cw-lightbox-image-wrap' + (lightbox.zoomed ? ' zoomed' : '')}>
+              <img src={currentImage.src} alt={currentImage.alt} />
+            </div>
             <div className='cw-lightbox-fields'>
-              <label><span>说明</span><input value={lightbox.caption} placeholder='添加图片说明' onChange={(e) => updateImageField('caption', e.target.value)} /></label>
-              <label><span>替代文本</span><input value={lightbox.alt} placeholder='描述图片内容' onChange={(e) => updateImageField('name', e.target.value)} /></label>
+              <label><span>说明</span><input value={currentImage.caption} placeholder='添加图片说明' onChange={(e) => updateImageField('caption', e.target.value)} /></label>
+              <label><span>替代文本</span><input value={currentImage.alt} placeholder='描述图片内容' onChange={(e) => updateImageField('name', e.target.value)} /></label>
             </div>
           </div>
         </div>

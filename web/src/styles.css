@@ -498,6 +498,15 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 /* Lightbox caption / alt editing */
 .cw-lightbox-panel img { max-height: 74vh; }
 
+/* Lightbox gallery toolbar and zoom */
+.cw-lightbox-tools { position: absolute; top: 18px; right: 20px; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(18, 18, 20, .6); backdrop-filter: blur(8px); }
+.cw-lightbox-tool { min-width: 32px; height: 32px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: none; border-radius: 8px; background: transparent; color: #f2f2f4; font-size: 12px; text-decoration: none; cursor: pointer; }
+.cw-lightbox-tool:hover { background: rgba(255, 255, 255, .14); }
+.cw-lightbox-count { padding: 0 4px; color: #d8d8dc; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cw-lightbox-image-wrap { display: flex; align-items: center; justify-content: center; max-width: min(94vw, 1400px); max-height: 74vh; overflow: auto; }
+.cw-lightbox-image-wrap.zoomed { align-items: flex-start; justify-content: flex-start; width: min(94vw, 1400px); }
+.cw-lightbox-image-wrap.zoomed img { max-width: none; max-height: none; }
+
 /* Insert table size picker */
 .cw-table-backdrop { position: fixed; inset: 0; z-index: 700; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .45); backdrop-filter: blur(4px); }
 .cw-table-picker { width: 316px; padding: 16px 18px 14px; border-radius: 16px; border: 1px solid var(--border); background: var(--panel); color: var(--text); box-shadow: var(--shadow); }

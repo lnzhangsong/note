@@ -598,8 +598,13 @@ test('info panel folder and tag controls match plain property rows', async () =>
 
 test('image blocks open a lightbox with caption and close on Escape', async () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#4f8ff7"/></svg>';
+  const svg2 = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#f06c9b"/></svg>';
   const url = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
-  const doc = await createDoc('E2E 图片灯箱页', [{ id: 'e2e-lb1', type: 'image', props: { url, caption: '灯箱测试图片', name: 'pixel.svg' }, children: [] }]);
+  const url2 = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg2);
+  const doc = await createDoc('E2E 图片灯箱页', [
+    { id: 'e2e-lb1', type: 'image', props: { url, caption: '灯箱测试图片', name: 'pixel.svg' }, children: [] },
+    { id: 'e2e-lb2', type: 'image', props: { url: url2, caption: '第二张图片', name: 'second.svg' }, children: [] },
+  ]);
   await page!.goto(base + '/doc/' + doc.id);
   await page!.waitForSelector('.editor-host .bn-visual-media', { timeout: 10000 });
   await page!.waitForTimeout(300);
@@ -609,6 +614,16 @@ test('image blocks open a lightbox with caption and close on Escape', async () =
   await page!.dblclick('.editor-host .bn-visual-media');
   await page!.waitForSelector('.cw-lightbox', { timeout: 3000 });
   assert.match(await page!.locator('.cw-lightbox img').getAttribute('src') || '', /^data:image\/svg/);
+  assert.equal(await page!.locator('.cw-lightbox-count').innerText(), '1 / 2');
+  await page!.click('.cw-lightbox-nav.next');
+  assert.equal(await page!.locator('.cw-lightbox-fields input').first().inputValue(), '第二张图片');
+  await page!.keyboard.press('ArrowLeft');
+  assert.equal(await page!.locator('.cw-lightbox-fields input').first().inputValue(), '灯箱测试图片');
+  await page!.click('.cw-lightbox-tool[title="放大"]');
+  await page!.waitForSelector('.cw-lightbox-image-wrap.zoomed', { timeout: 2000 });
+  assert.equal(await page!.locator('.cw-lightbox-tool[title="还原大小"]').count(), 1);
+  await page!.click('.cw-lightbox-tool[title="还原大小"]');
+  assert.equal(await page!.locator('.cw-lightbox-tools a[download]').count(), 1);
   assert.equal(await page!.locator('.cw-lightbox-fields input').first().inputValue(), '灯箱测试图片');
   await page!.locator('.cw-lightbox-fields input').first().fill('修改后的说明');
   await page!.locator('.cw-lightbox-fields input').nth(1).fill('新的 alt');
