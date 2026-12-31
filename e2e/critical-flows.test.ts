@@ -594,3 +594,21 @@ test('info panel folder and tag controls match plain property rows', async () =>
   await context!.request.delete(base + '/api/documents/' + doc.id);
   await context!.request.delete(base + '/api/folders/' + folder.id);
 });
+
+test('image blocks open a lightbox with caption and close on Escape', async () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#4f8ff7"/></svg>';
+  const url = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+  const doc = await createDoc('E2E 图片灯箱页', [{ id: 'e2e-lb1', type: 'image', props: { url, caption: '灯箱测试图片', name: 'pixel.svg' }, children: [] }]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-visual-media', { timeout: 10000 });
+  await page!.click('.editor-host .bn-visual-media');
+  await page!.waitForSelector('.cw-lightbox', { timeout: 3000 });
+  assert.match(await page!.locator('.cw-lightbox img').getAttribute('src') || '', /^data:image\/svg/);
+  assert.equal(await page!.locator('.cw-lightbox-caption').innerText(), '灯箱测试图片');
+  await page!.keyboard.press('Escape');
+  await page!.waitForSelector('.cw-lightbox', { state: 'hidden', timeout: 3000 });
+  await page!.click('.editor-host .bn-visual-media');
+  await page!.waitForSelector('.cw-lightbox', { timeout: 3000 });
+  await page!.click('.cw-lightbox', { position: { x: 10, y: 10 } });
+  await page!.waitForSelector('.cw-lightbox', { state: 'hidden', timeout: 3000 });
+});

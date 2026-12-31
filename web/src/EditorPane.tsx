@@ -4,7 +4,7 @@ import { useCreateBlockNote, SuggestionMenuController } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import { defaultToggledState } from '@blocknote/core';
 import { zh } from '@blocknote/core/locales';
-import { Check, Copy, ExternalLink } from 'lucide-react';
+import { Check, Copy, ExternalLink, X } from 'lucide-react';
 import { api } from './api';
 import { editorSchema, editorExtensions, DocNavContext } from './editor/schema';
 import { observeRichLayout } from './editor/richLayout';
@@ -35,8 +35,15 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [linkEditing, setLinkEditing] = useState(false);
   const [linkDraft, setLinkDraft] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string; caption: string } | null>(null);
  const hostRef = useRef<HTMLDivElement>(null);
   const [revealed, setRevealed] = useState(false);
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setLightbox(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [lightbox]);
   useEffect(() => {
     if (!linkMenu) return;
     const onDown = (ev: MouseEvent) => { if (!(ev.target as HTMLElement)?.closest?.('.cw-link-menu')) setLinkMenu(null); };
@@ -185,7 +192,17 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   };
   return (
     <DocNavContext.Provider value={navValue}>
-      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }}>
+      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onClick={(e) => {
+        const img = (e.target as HTMLElement).closest?.('img.bn-visual-media') as HTMLImageElement | null;
+        if (!img) return;
+        let caption = '';
+        try {
+          const outer = img.closest('.bn-block-outer');
+          const blockId = outer?.getAttribute('data-id') || '';
+          caption = String((editor as any).getBlock?.(blockId)?.props?.caption || '');
+        } catch { /* ignore */ }
+        setLightbox({ src: img.currentSrc || img.src, alt: img.alt || '', caption });
+      }}>
         <BlockNoteView editor={editor} theme='light' onChange={handleChange}>
           <SuggestionMenuController triggerCharacter='@' getItems={getMentionItems} />
         </BlockNoteView>
@@ -205,6 +222,13 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
               <button className='cw-link-edit-btn cw-link-remove' onClick={removeLink}>移除链接</button>
             </>
           )}
+        </div>
+      ) : null}
+      {lightbox ? (
+        <div className='cw-lightbox' role='dialog' aria-label='图片预览' onClick={() => setLightbox(null)}>
+          <button className='cw-lightbox-close' title='关闭' onClick={(e) => { e.stopPropagation(); setLightbox(null); }}><X size={20} /></button>
+          <img src={lightbox.src} alt={lightbox.alt} onClick={(e) => e.stopPropagation()} />
+          {lightbox.caption ? <div className='cw-lightbox-caption'>{lightbox.caption}</div> : null}
         </div>
       ) : null}
     </DocNavContext.Provider>
