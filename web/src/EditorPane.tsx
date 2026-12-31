@@ -50,6 +50,7 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [codeFullscreen, setCodeFullscreen] = useState<{ label: string; html: string; text: string } | null>(null);
   const [linkedRect, setLinkedRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const [cellMenu, setCellMenu] = useState<{ x: number; y: number; blockId: string; rowIndex: number; columnIndex: number; canSplit: boolean } | null>(null);
+  const [blockMenu, setBlockMenu] = useState<{ x: number; y: number; blockId: string } | null>(null);
   const codeHideTimer = useRef<number | null>(null);
 const hostRef = useRef<HTMLDivElement>(null);
   const dragImageRef = useRef<{ blockId: string; groupEl: Element } | null>(null);
@@ -78,6 +79,16 @@ const hostRef = useRef<HTMLDivElement>(null);
     window.addEventListener('scroll', onScroll, true);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onScroll, true); };
   }, [cellMenu]);
+  useEffect(() => {
+    if (!blockMenu) return;
+    const onDown = (ev: MouseEvent) => { if (!(ev.target as HTMLElement)?.closest?.('.cw-block-ctx')) setBlockMenu(null); };
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setBlockMenu(null); };
+    const onScroll = () => setBlockMenu(null);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onScroll, true); };
+  }, [blockMenu]);
   useEffect(() => {
     if (!codeTip) return;
     const onDown = (ev: MouseEvent) => {
@@ -469,18 +480,43 @@ const hostRef = useRef<HTMLDivElement>(null);
     setCellMenu(null);
   };
   const onEditorContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
-    const cell = (e.target as HTMLElement).closest?.('td, th') as HTMLTableCellElement | null;
-    if (!cell) return;
-    const row = cell.parentElement as HTMLTableRowElement | null;
-    const table = cell.closest('table');
-    const blockId = cell.closest('.bn-block-outer')?.getAttribute('data-id') || '';
-    if (!row || !table || !blockId) return;
+    const target = e.target as HTMLElement;
+    const cell = target.closest?.('td, th') as HTMLTableCellElement | null;
+    if (cell) {
+      const row = cell.parentElement as HTMLTableRowElement | null;
+      const table = cell.closest('table');
+      const blockId = cell.closest('.bn-block-outer')?.getAttribute('data-id') || '';
+      if (!row || !table || !blockId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const columnIndex = Array.from(row.cells).slice(0, cell.cellIndex).reduce((n, c) => n + Math.max(1, c.colSpan || 1), 0);
+      let canSplit = false;
+      try { const ext = (editor as any).getExtension?.('table-behavior'); canSplit = !!ext?.canSplitCell?.({ id: blockId, targetCell: { row: row.rowIndex, col: columnIndex } }); } catch { /* ignore */ }
+      setBlockMenu(null);
+      setCellMenu({ x: Math.min(window.innerWidth - 200, e.clientX), y: Math.min(window.innerHeight - 240, e.clientY), blockId, rowIndex: row.rowIndex, columnIndex, canSplit });
+      return;
+    }
+    const outer = target.closest?.('.bn-block-outer') as HTMLElement | null;
+    const blockId = outer?.getAttribute('data-id') || '';
+    if (!outer || !blockId) return;
     e.preventDefault();
     e.stopPropagation();
-    const columnIndex = Array.from(row.cells).slice(0, cell.cellIndex).reduce((n, c) => n + Math.max(1, c.colSpan || 1), 0);
-    let canSplit = false;
-    try { const ext = (editor as any).getExtension?.('table-behavior'); canSplit = !!ext?.canSplitCell?.({ id: blockId, targetCell: { row: row.rowIndex, col: columnIndex } }); } catch { /* ignore */ }
-    setCellMenu({ x: Math.min(window.innerWidth - 200, e.clientX), y: Math.min(window.innerHeight - 240, e.clientY), blockId, rowIndex: row.rowIndex, columnIndex, canSplit });
+    setCellMenu(null);
+    setBlockMenu({ x: Math.min(window.innerWidth - 200, e.clientX), y: Math.min(window.innerHeight - 240, e.clientY), blockId });
+  };
+  const runBlockCommand = (command: 'paragraph-before' | 'paragraph-after' | 'move-up' | 'move-down' | 'delete') => {
+    if (!blockMenu) return;
+    try {
+      const block = (editor as any).getBlock?.(blockMenu.blockId);
+      if (block) {
+        if (command === 'paragraph-before' || command === 'paragraph-after') {
+          (editor as any).insertBlocks([{ type: 'paragraph' }], block, command === 'paragraph-before' ? 'before' : 'after', { updateSelection: true });
+        } else if (command === 'move-up') (editor as any).moveBlocksUp?.(blockMenu.blockId);
+        else if (command === 'move-down') (editor as any).moveBlocksDown?.(blockMenu.blockId);
+        else if (command === 'delete') (editor as any).removeBlocks([block]);
+      }
+    } catch { /* ignore */ }
+    setBlockMenu(null);
   };
   const clearImageDrop = () => { document.querySelectorAll('.cw-image-drop-before, .cw-image-drop-after').forEach((el) => el.classList.remove('cw-image-drop-before', 'cw-image-drop-after')); };
   const onEditorDragStartCapture = (e: ReactDragEvent<HTMLDivElement>) => {
@@ -591,6 +627,17 @@ const hostRef = useRef<HTMLDivElement>(null);
               <button className='cw-code-menu-item' onClick={() => runTableCellCommand('split')}>拆分单元格</button>
             </>
           ) : null}
+        </div>
+      ) : null}
+      {blockMenu ? (
+        <div className='cw-block-ctx' style={{ left: blockMenu.x, top: blockMenu.y }} onMouseDown={(e) => e.stopPropagation()}>
+          <button className='cw-code-menu-item' onClick={() => runBlockCommand('paragraph-before')}>在上方插入段落</button>
+          <button className='cw-code-menu-item' onClick={() => runBlockCommand('paragraph-after')}>在下方插入段落</button>
+          <div className='cw-code-menu-sep' />
+          <button className='cw-code-menu-item' onClick={() => runBlockCommand('move-up')}>上移</button>
+          <button className='cw-code-menu-item' onClick={() => runBlockCommand('move-down')}>下移</button>
+          <div className='cw-code-menu-sep' />
+          <button className='cw-code-menu-item cw-code-menu-danger' onClick={() => runBlockCommand('delete')}>删除</button>
         </div>
       ) : null}
       {lightbox && currentImage ? (

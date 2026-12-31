@@ -1025,3 +1025,27 @@ test('table cells merge from the selection capsule and split from the context me
   assert.deepEqual(dims, { rows: 2, cols: 2 });
   await page!.keyboard.press('Escape');
 });
+
+test('generic block context menu inserts and deletes paragraphs', async () => {
+  const doc = await createDoc('E2E 块级右键菜单', [
+    { id: 'e2e-bm1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'one', styles: {} }], children: [] },
+    { id: 'e2e-bm2', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'two', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  const paraCount = () => page!.locator('.editor-host .bn-block-content[data-content-type="paragraph"]').count();
+  assert.equal(await paraCount(), 2);
+  const first = page!.locator('.editor-host .bn-block-content[data-content-type="paragraph"] .bn-inline-content').first();
+  await first.click({ button: 'right' });
+  await page!.waitForSelector('.cw-block-ctx', { timeout: 3000 });
+  const menuText = await page!.locator('.cw-block-ctx').innerText();
+  for (const item of ['在上方插入段落', '在下方插入段落', '上移', '下移', '删除']) assert.ok(menuText.includes(item), 'menu missing ' + item);
+  await page!.locator('.cw-block-ctx button:has-text("在下方插入段落")').click();
+  await page!.waitForFunction(() => document.querySelectorAll('.editor-host .bn-block-content[data-content-type="paragraph"]').length === 3, undefined, { timeout: 3000 });
+  await first.click({ button: 'right' });
+  await page!.waitForSelector('.cw-block-ctx', { timeout: 3000 });
+  await page!.locator('.cw-block-ctx button:has-text("删除")').click();
+  await page!.waitForFunction(() => document.querySelectorAll('.editor-host .bn-block-content[data-content-type="paragraph"]').length === 2, undefined, { timeout: 3000 });
+  await page!.keyboard.press('Escape');
+});
