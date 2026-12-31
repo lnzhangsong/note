@@ -1719,3 +1719,34 @@ test('table borders, stripes and radius can be styled and persist', async () => 
   assert.equal(reloaded.radius, 'rounded');
   assert.notEqual(reloaded.secondBg, 'rgba(0, 0, 0, 0)');
 });
+
+test('dark pages keep gray toggle groups readable', async () => {
+  const prevTheme = await page!.evaluate(() => localStorage.getItem('cw-theme'));
+  const doc = await createDoc('E2E 深色折叠分组', [
+    { id: 'e2e-tgg1', type: 'toggleListItem', props: { backgroundColor: 'gray' }, content: [{ type: 'text', text: '分组标题', styles: {} }], children: [
+      { id: 'e2e-tgg2', type: 'paragraph', props: {}, content: [{ type: 'text', text: '分组正文', styles: {} }], children: [] },
+    ] },
+  ]);
+  try {
+    await page!.evaluate(() => localStorage.setItem('cw-theme', 'dark'));
+    await page!.goto(base + '/doc/' + doc.id);
+    await page!.waitForSelector('.editor-host .bn-toggle-frame', { timeout: 10000 });
+    await page!.waitForTimeout(400);
+    const look = await page!.evaluate(() => {
+      const texts = [...document.querySelectorAll('.editor-host .bn-inline-content')];
+      const title = texts.find((el) => (el.textContent || '').includes('分组标题'));
+      const body = texts.find((el) => (el.textContent || '').includes('分组正文'));
+      const outer = title?.closest('.bn-block-outer');
+      const lum = (color: string) => { const m = (color.match(/[\d.]+/g) || []).map(Number); return m.length >= 3 ? m[0] * 0.2126 + m[1] * 0.7152 + m[2] * 0.0722 : null; };
+      const bg = outer ? getComputedStyle(outer).backgroundColor : '';
+      const tc = title ? getComputedStyle(title).color : '';
+      const bc = body ? getComputedStyle(body).color : '';
+      return { bg, bgLum: lum(bg), titleLum: lum(tc), bodyLum: lum(bc) };
+    });
+    assert.ok(look.bgLum !== null && look.bgLum < 80, 'toggle group background should be dark: ' + look.bg);
+    assert.ok(look.titleLum !== null && look.titleLum > 150, 'toggle title should be light on dark group');
+    assert.ok(look.bodyLum !== null && look.bodyLum > 150, 'toggle body should be light on dark group');
+  } finally {
+    await page!.evaluate((v) => { if (v === null) localStorage.removeItem('cw-theme'); else localStorage.setItem('cw-theme', v); }, prevTheme);
+  }
+});
