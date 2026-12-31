@@ -1639,3 +1639,35 @@ test('blocks can be grouped, collapsed and ungrouped', async () => {
   const after = await page!.locator('.editor-host .bn-block-content[data-content-type="paragraph"] .bn-inline-content').allTextContents();
   assert.deepEqual(after.map((t) => t.trim()), ['first block', 'second block', 'third block']);
 });
+
+test('selection toolbar applies underline and clears inline formatting', async () => {
+  const doc = await createDoc('E2E 行内格式', [
+    { id: 'e2e-inline1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'inline format sample', styles: {} }], children: [] },
+  ]);
+  const selectText = async () => {
+    await page!.locator('.editor-host .bn-inline-content').first().click();
+    await page!.keyboard.press('ControlOrMeta+A');
+    await page!.waitForSelector('.sel-capsule', { timeout: 3000 });
+  };
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await selectText();
+  await page!.locator('.sel-capsule button[title="更多"]').click();
+  await page!.waitForSelector('.sel-more-menu', { timeout: 3000 });
+  const moreText = await page!.locator('.sel-more-menu').innerText();
+  assert.match(moreText, /下划线/);
+  assert.match(moreText, /清除格式/);
+  await page!.locator('.sel-more-menu button:has-text("下划线")').click();
+  await page!.waitForTimeout(900);
+  let saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  let paragraph = saved.blocks.find((b: any) => b.id === 'e2e-inline1');
+  assert.match(JSON.stringify(paragraph.content), /"underline":true/);
+  await selectText();
+  await page!.locator('.sel-capsule button[title="更多"]').click();
+  await page!.waitForSelector('.sel-more-menu', { timeout: 3000 });
+  await page!.locator('.sel-more-menu button:has-text("清除格式")').click();
+  await page!.waitForTimeout(900);
+  saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  paragraph = saved.blocks.find((b: any) => b.id === 'e2e-inline1');
+  assert.doesNotMatch(JSON.stringify(paragraph.content), /"underline":true/);
+});

@@ -3,7 +3,7 @@ import type { ChangeEvent, CSSProperties, FormEvent, ReactNode } from 'react';
 import { unzipSync } from 'fflate';
 import {
   AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Bold, CalendarDays, Check, ChevronDown, ChevronRight, Code, Copy, Database, Download, ExternalLink, Feather, FilePlus, FileText, Folder, FolderOpen, FolderPlus, Hash, Image as ImageIcon, Inbox, IndentDecrease, IndentIncrease, Info, Italic,
-  History, LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Monitor, Moon, MoreHorizontal, Palette, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Upload, Users, Workflow, X,
+  History, LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Monitor, Moon, MoreHorizontal, Palette, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Underline, Eraser, Upload, Users, Workflow, X,
 } from 'lucide-react';
 import { api, ApiError } from './api';
 import { docPath, parseDocRoute } from './routing';
@@ -474,6 +474,14 @@ export default function App() {
     setInspectorOpen((open) => { if (open && inspectorTab === tab) return false; return true; });
     setInspectorTab(tab); setMenuOpen(false); setCoverMenuOpen(false);
   }, [inspectorTab]);
+  const clearInlineFormatting = () => {
+    const ed = editorRef.current;
+    if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
+    try {
+      ed.removeStyles({ bold: true, italic: true, underline: true, strike: true, code: true } as any);
+      syncActiveFromEditor();
+    } catch { showToast('请先选中文字', 'err'); }
+  };
   const toggleInline = useCallback((style: string) => {
     const ed = editorRef.current;
     if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
@@ -1392,6 +1400,7 @@ export default function App() {
                     <div className='fmt-seg'>
                       <button className={'fmt-seg-btn' + (activeStyles.bold ? ' active' : '')} aria-pressed={!!activeStyles.bold} title='加粗' onClick={() => toggleInline('bold')}><Bold size={15} /></button>
                       <button className={'fmt-seg-btn' + (activeStyles.italic ? ' active' : '')} aria-pressed={!!activeStyles.italic} title='斜体' onClick={() => toggleInline('italic')}><Italic size={15} /></button>
+                      <button className={'fmt-seg-btn' + (activeStyles.underline ? ' active' : '')} aria-pressed={!!activeStyles.underline} title='下划线' onClick={() => toggleInline('underline')}><Underline size={15} /></button>
                       <button className={'fmt-seg-btn' + (activeStyles.strike ? ' active' : '')} aria-pressed={!!activeStyles.strike} title='删除线' onClick={() => toggleInline('strike')}><Strikethrough size={15} /></button>
                       <button className={'fmt-seg-btn' + (activeStyles.code ? ' active' : '')} aria-pressed={!!activeStyles.code} title='行内代码' onClick={() => toggleInline('code')}><Code size={15} /></button>
                     </div>
@@ -1601,9 +1610,11 @@ export default function App() {
                   <div className='sel-more-menu' onMouseDown={(e) => e.preventDefault()}>
                     <button onClick={() => { toggleInline('bold'); setCapsuleMoreOpen(false); }}><Bold size={14} /> 加粗</button>
                     <button onClick={() => { toggleInline('italic'); setCapsuleMoreOpen(false); }}><Italic size={14} /> 斜体</button>
+                    <button onClick={() => { toggleInline('underline'); setCapsuleMoreOpen(false); }}><Underline size={14} /> 下划线</button>
                     <button onClick={() => { toggleInline('strike'); setCapsuleMoreOpen(false); }}><Strikethrough size={14} /> 删除线</button>
                     <button onClick={() => { toggleInline('code'); setCapsuleMoreOpen(false); }}><Code size={14} /> 代码</button>
                     <button onClick={() => { navigator.clipboard?.writeText(selCapsule.quote).then(() => showToast('已复制')).catch(() => {}); setCapsuleMoreOpen(false); }}><Copy size={14} /> 复制选中文字</button>
+                    <button onClick={() => { clearInlineFormatting(); setCapsuleMoreOpen(false); }}><Eraser size={14} /> 清除格式</button>
                   </div>
                 ) : null}
               </>
