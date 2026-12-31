@@ -1553,3 +1553,18 @@ html[data-theme='dark'] .app.doc-mode > .doc-topbar .tool-capsule { background: 
 
 /* Inspector open hides the topbar capsule (capsule now lives in the global topbar) */
 .app.has-inspector > .doc-topbar .tool-capsule { display: none; }
+
+/* Sidebar switcher: collapsed to a small two-dot pill by default, expands on hover/focus; left edge anchored (never shifts) */
+.sidebar-mode-pill { left: calc(50% - 45px); transform: none; width: 50px; height: 24px; padding: 0; gap: 12px; justify-content: center; align-items: center; overflow: hidden; transition: width .18s ease, height .18s ease, padding .18s ease, box-shadow .18s ease; }
+.sidebar-mode-dots { display: inline-flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+.sidebar-mode-dot { width: 5px; height: 5px; border-radius: 50%; background: rgba(0, 0, 0, .3); }
+.sidebar-mode-dot.active { background: rgba(0, 0, 0, .66); }
+.sidebar-mode-pill .sidebar-mode-tab { position: absolute; opacity: 0; pointer-events: none; width: 40px; height: 36px; transition: opacity .15s ease; }
+.sidebar-mode-pill:hover, .sidebar-mode-pill:focus-within { width: 90px; height: 45px; padding: 4.5px; gap: 1px; justify-content: flex-start; box-shadow: 0 2px 4px rgba(0, 0, 0, .07), 0 8px 8px rgba(0, 0, 0, .06), 0 12px 24px rgba(0, 0, 0, .08); }
+.sidebar-mode-pill:hover .sidebar-mode-tab, .sidebar-mode-pill:focus-within .sidebar-mode-tab { position: static; opacity: 1; pointer-events: auto; }
+.sidebar-mode-pill:hover .sidebar-mode-dots, .sidebar-mode-pill:focus-within .sidebar-mode-dots { display: none; }
+html[data-theme='dark'] .sidebar-mode-dot { background: rgba(255, 255, 255, .32); }
+html[data-theme='dark'] .sidebar-mode-dot.active { background: rgba(255, 255, 255, .74); }
+/* Touch devices have no hover: show the expanded tabs */
+@media (hover: none) { .sidebar-mode-pill { width: 90px; height: 45px; padding: 4.5px; gap: 1px; justify-content: flex-start; } .sidebar-mode-pill .sidebar-mode-tab { position: static; opacity: 1; pointer-events: auto; } .sidebar-mode-dots { display: none; } }
+.sidebar-mode-dots { pointer-events: none; }

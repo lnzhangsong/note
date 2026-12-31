@@ -1356,6 +1356,10 @@ export default function App() {
     .filter((g) => g.items.length > 0);
   const sidebarSwitch = doc ? (
     <div className='sidebar-mode-pill' role='tablist' aria-label='侧栏切换'>
+      <span className='sidebar-mode-dots' aria-hidden='true'>
+        <i className={'sidebar-mode-dot' + (!tocOpen ? ' active' : '')} />
+        <i className={'sidebar-mode-dot' + (tocOpen ? ' active' : '')} />
+      </span>
       <button type='button' role='tab' aria-selected={!tocOpen} title='文件夹' aria-label='文件夹' className={'sidebar-mode-tab' + (!tocOpen ? ' active' : '')} onClick={() => setTocOpen(false)}><FolderFillIcon /></button>
       <button type='button' role='tab' aria-selected={tocOpen} title='文档目录' aria-label='文档目录' className={'sidebar-mode-tab' + (tocOpen ? ' active' : '')} onClick={() => setTocOpen(true)}><DocFillIcon /></button>
     </div>
