@@ -3,10 +3,11 @@ const PANEL_BG: Record<string, string> = { blue: '#ecf3fe', purple: '#edecff', g
 /** Mark consecutive colored blocks and image blocks in an editor host (shared by the live editor and read-only previews). */
 export function observeRichLayout(rootEl: HTMLElement): () => void {
   const liveEditor = !!rootEl.closest('.editor-host');
+  let raf = 0;
   const mark = () => {
     rootEl.querySelectorAll<HTMLElement>('.bn-block-outer').forEach((o) => {
       const wasImageRow = o.dataset.cwImageRow !== undefined;
-      delete o.dataset.cwPanel; delete o.dataset.cwPanelPad; delete o.dataset.cwImageRow; delete o.dataset.cwImageCols; delete o.dataset.cwImageLast; o.style.removeProperty('--cw-panel-bg');
+      delete o.dataset.cwPanel; delete o.dataset.cwPanelPad; delete o.dataset.cwImageRow; delete o.dataset.cwImageCols; delete o.dataset.cwImageLast; o.style.removeProperty('--cw-panel-bg'); o.style.removeProperty('width'); o.style.removeProperty('--cw-image-h');
       if (wasImageRow && liveEditor) {
         const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
         if (img) img.setAttribute('draggable', 'false');
@@ -46,6 +47,30 @@ export function observeRichLayout(rootEl: HTMLElement): () => void {
               const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
               if (img) img.setAttribute('draggable', 'true');
             });
+            run.forEach((o) => {
+              const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
+              if (img && !img.complete && img.dataset.cwAspectQueued !== '1') {
+                img.dataset.cwAspectQueued = '1';
+                img.addEventListener('load', () => { delete img.dataset.cwAspectQueued; schedule(); }, { once: true });
+              }
+            });
+            if (run.length <= 4 && window.innerWidth >= 700) {
+              const groupWidth = groupEl.getBoundingClientRect().width;
+              const available = groupWidth - 8 * (run.length - 1);
+              if (available > 80) {
+                const ars = run.map((o) => {
+                  const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
+                  return img && img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 4 / 3;
+                });
+                const sum = ars.reduce((a, b) => a + b, 0);
+                const height = Math.min(360, available / sum);
+                run.forEach((o, i) => {
+                  const width = Math.max(36, Math.floor(height * ars[i] * 100) / 100);
+                  o.style.width = width + 'px';
+                  o.style.setProperty('--cw-image-h', Math.round(height * 100) / 100 + 'px');
+                });
+              }
+            }
           }
         }
         run = [];
@@ -59,9 +84,15 @@ export function observeRichLayout(rootEl: HTMLElement): () => void {
       flushImages();
     });
   };
+  const schedule = () => {
+    if (raf) return;
+    raf = window.requestAnimationFrame(() => { raf = 0; mark(); });
+  };
   mark();
-  const ro = new MutationObserver(mark);
+  const ro = new MutationObserver(schedule);
   ro.observe(rootEl, { childList: true, subtree: true });
-  const timers = [120, 350, 900].map((ms) => window.setTimeout(mark, ms));
-  return () => { ro.disconnect(); timers.forEach((t) => window.clearTimeout(t)); };
+  const timers = [120, 350, 900].map((ms) => window.setTimeout(schedule, ms));
+  const onResize = () => schedule();
+  window.addEventListener('resize', onResize);
+  return () => { ro.disconnect(); timers.forEach((t) => window.clearTimeout(t)); window.removeEventListener('resize', onResize); if (raf) window.cancelAnimationFrame(raf); };
 }

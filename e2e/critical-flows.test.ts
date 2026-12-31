@@ -893,11 +893,44 @@ test('image groups drag to reorder blocks and persist the new order', async () =
   const targetBox = await outs.nth(2).boundingBox();
   assert.ok(targetBox, 'image target box');
   await outs.first().locator('img').dragTo(outs.nth(2), { targetPosition: { x: Math.max(10, (targetBox?.width || 100) - 10), y: Math.min(60, (targetBox?.height || 100) / 2) } });
+  await page!.waitForFunction(() => document.querySelectorAll('.editor-host .bn-block-outer[data-cw-image-row]').length === 3, undefined, { timeout: 3000 });
   await page!.waitForFunction((first) => document.querySelector('.editor-host .bn-block-outer[data-cw-image-row]')?.getAttribute('data-id') !== first, before[0], { timeout: 4000 });
   const after = await getOrder();
   assert.deepEqual(after, [before[1], before[2], before[0]]);
   await page!.waitForTimeout(1400);
   const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
   assert.deepEqual(saved.blocks.filter((b: any) => b.type === 'image').map((b: any) => b.id), ['e2e-img2', 'e2e-img3', 'e2e-img1']);
+  await page!.keyboard.press('Escape');
+});
+
+test('image groups keep aspect ratios in a justified row', async () => {
+  const svg = (w: number, h: number, fill: string) => 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><rect width="' + w + '" height="' + h + '" fill="' + fill + '"/></svg>');
+  const doc = await createDoc('E2E 图片比例排版', [
+    { id: 'e2e-arl1', type: 'image', props: { url: svg(200, 100, '#f66'), name: 'wide.svg' }, children: [] },
+    { id: 'e2e-arl2', type: 'image', props: { url: svg(100, 100, '#6f6'), name: 'square.svg' }, children: [] },
+    { id: 'e2e-arl3', type: 'image', props: { url: svg(100, 200, '#66f'), name: 'tall.svg' }, children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-block-outer[data-cw-image-row]', { timeout: 10000 });
+  await page!.waitForFunction(() => { const os = Array.from(document.querySelectorAll('.editor-host .bn-block-outer[data-cw-image-row]')); return os.length === 3 && os.every((o) => { const img = o.querySelector('img.bn-visual-media') as HTMLImageElement | null; return !!img && img.complete && img.naturalWidth > 0 && !!(o as HTMLElement).style.width; }); }, undefined, { timeout: 5000 });
+  await page!.waitForTimeout(300);
+  const layout = await page!.evaluate(() => {
+    const outers = Array.from(document.querySelectorAll('.editor-host .bn-block-outer[data-cw-image-row]'));
+    const g = outers[0]?.parentElement;
+    const rects = outers.map((o) => {
+      const r = o.getBoundingClientRect();
+      const img = o.querySelector('img.bn-visual-media') as HTMLImageElement;
+      const ir = img.getBoundingClientRect();
+      return { top: r.top, width: r.width, natural: img.naturalWidth / img.naturalHeight, rendered: ir.width / ir.height };
+    });
+    return { rects, groupWidth: g ? g.getBoundingClientRect().width : 0 };
+  });
+  const tops = layout.rects.map((r) => Math.round(r.top));
+  assert.equal(new Set(tops).size, 1, 'images share one row');
+  for (const r of layout.rects) assert.ok(Math.abs(r.natural - r.rendered) < 0.08, 'aspect ratio preserved: ' + JSON.stringify({ natural: r.natural, rendered: r.rendered }));
+  const widths = layout.rects.map((r) => r.width);
+  assert.ok(widths[0] > widths[1] && widths[1] > widths[2], 'width follows aspect ratio: ' + widths.join(','));
+  const total = widths.reduce((a, b) => a + b, 0) + 8 * (widths.length - 1);
+  assert.ok(Math.abs(total - layout.groupWidth) < 5, 'row fills available width: ' + total + ' vs ' + layout.groupWidth);
   await page!.keyboard.press('Escape');
 });
