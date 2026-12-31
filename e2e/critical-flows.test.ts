@@ -1073,3 +1073,25 @@ test('caption block inserts from the panel and exports with caption styling', as
   assert.ok(html.includes('class="caption"'), 'caption markup in HTML export');
   await page!.keyboard.press('Escape');
 });
+
+test('bookmark cards show and persist an author row from link preview', async () => {
+  const doc = await createDoc('E2E 书签作者', [
+    { id: 'e2e-bma1', type: 'bookmark', props: { url: '', title: '', description: '', image: '', favicon: '', siteName: '', author: '' }, children: [] },
+  ]);
+  await page!.route('**/api/link-preview*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ url: 'https://example.com/post', title: '示例文章', description: '这是一段描述', image: '', favicon: '', siteName: 'Example', author: 'Ada Lovelace' }) }));
+  try {
+    await page!.goto(base + '/doc/' + doc.id);
+    await page!.waitForSelector('.editor-host .cw-bookmark-url', { timeout: 10000 });
+    await page!.fill('.editor-host .cw-bookmark-url', 'https://example.com/post');
+    await page!.click('.editor-host .cw-bookmark-form .cw-small-btn');
+    await page!.waitForSelector('.editor-host .cw-bookmark-author', { timeout: 5000 });
+    assert.match(await page!.locator('.editor-host .cw-bookmark-author').innerText(), /Ada Lovelace/);
+    await page!.waitForTimeout(1400);
+    const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+    const bookmark = saved.blocks.find((b: any) => b.id === 'e2e-bma1');
+    assert.equal(bookmark?.props?.author, 'Ada Lovelace');
+    assert.equal(bookmark?.props?.title, '示例文章');
+  } finally {
+    await page!.unroute('**/api/link-preview*');
+  }
+});

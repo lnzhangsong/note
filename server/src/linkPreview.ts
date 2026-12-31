@@ -27,6 +27,11 @@ function decodeEntities(s: string): string {
     .replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)));
 }
 
+export function pickAuthor(metas: Record<string, string>): string {
+  const raw = metas['author'] || metas['article:author'] || metas['og:article:author'] || metas['twitter:creator'] || '';
+  return raw.replace(/^@+/, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
 export async function fetchLinkPreview(rawUrl: string) {
   const u = new URL(rawUrl);
   if (!/^https?:$/.test(u.protocol)) throw new Error('只支持 http/https 链接');
@@ -64,5 +69,6 @@ export async function fetchLinkPreview(rawUrl: string) {
   image = image ? abs(image) : '';
   favicon = favicon ? abs(favicon) : abs('/favicon.ico');
   const siteName = (metas['og:site_name'] || host).slice(0, 80);
-  return { url: finalUrl.slice(0, 1000), title, description, image: image.slice(0, 1000), favicon: favicon.slice(0, 1000), siteName };
+  const author = pickAuthor(metas);
+  return { url: finalUrl.slice(0, 1000), title, description, image: image.slice(0, 1000), favicon: favicon.slice(0, 1000), siteName, author };
 }

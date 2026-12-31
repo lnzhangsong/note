@@ -124,7 +124,7 @@ function BookmarkRenderer({ block, editor }: any) {
     setLoading(true); setErr('');
     try {
       const meta = await api<any>('/api/link-preview?url=' + encodeURIComponent(u));
-      editor.updateBlock(block, { props: { url: meta.url || u, title: meta.title || u, description: meta.description || '', image: meta.image || '', favicon: meta.favicon || '', siteName: meta.siteName || '' } });
+      editor.updateBlock(block, { props: { url: meta.url || u, title: meta.title || u, description: meta.description || '', image: meta.image || '', favicon: meta.favicon || '', siteName: meta.siteName || '', author: meta.author || '' } });
       setEditing(false);
     } catch (e: any) { setErr(e?.message || '抓取失败'); } finally { setLoading(false); }
   };
@@ -147,6 +147,7 @@ function BookmarkRenderer({ block, editor }: any) {
           <div className='cw-bookmark-body'>
             <div className='cw-bookmark-title'>{p.title || p.url}</div>
             {p.description ? <div className='cw-bookmark-desc'>{p.description}</div> : null}
+            {p.author ? <div className='cw-bookmark-author'><span className='cw-bookmark-author-avatar'>{String(p.author).slice(0, 1).toUpperCase()}</span><span>{p.author}</span></div> : null}
           </div>
         </div>
         <div className='cw-bookmark-foot'>{p.favicon ? <img src={p.favicon} alt='' /> : null}<span>{prettyUrl(String(p.url || ''))}</span></div>
@@ -156,7 +157,7 @@ function BookmarkRenderer({ block, editor }: any) {
   );
 }
 export const BookmarkBlock = createReactBlockSpec(
-  { type: 'bookmark', propSchema: { url: { default: '' }, title: { default: '' }, description: { default: '' }, image: { default: '' }, favicon: { default: '' }, siteName: { default: '' } }, content: 'none' },
+  { type: 'bookmark', propSchema: { url: { default: '' }, title: { default: '' }, description: { default: '' }, image: { default: '' }, favicon: { default: '' }, siteName: { default: '' }, author: { default: '' } }, content: 'none' },
   { render: (props) => <BookmarkRenderer block={props.block} editor={props.editor} />, toExternalHTML: (props: any) => <p><a href={props.block.props.url}>{props.block.props.title || props.block.props.url}</a></p> },
 );
 

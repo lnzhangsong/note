@@ -498,6 +498,12 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 /* Lightbox caption / alt editing */
 .cw-lightbox-panel img { max-height: 74vh; }
 
+/* Bookmark author row */
+.cw-bookmark-author { display: flex; align-items: center; gap: 6px; margin-top: 2px; min-width: 0; font-size: 12px; line-height: 1.4; color: #6b6b70; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cw-bookmark-author-avatar { width: 16px; height: 16px; border-radius: 50%; background: #e8e6e1; color: #5c5c61; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; font-size: 9.5px; font-weight: 600; }
+.cw-bookmark-author > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-theme='dark'] .cw-bookmark-author { color: #a0a0a8; }
+
 /* Caption / note text block */
 .editor-host .cw-caption { flex: 1 1 0%; min-width: 0; font-size: 13px; line-height: 1.6; color: var(--muted); padding: 2px 0; }
 .editor-host .cw-caption:empty::before { content: attr(data-placeholder); color: var(--muted); opacity: .6; pointer-events: none; }

@@ -111,8 +111,9 @@ function renderBlock(block: Block, options: ExportOptions): string {
     }
     case 'bookmark': {
       const desc = String(props.description || '');
+      const author = String(props.author || '');
       const img = props.image ? `<img class="bookmark-image" src="${esc(props.image)}" alt="">` : '';
-      return `<a class="bookmark" href="${esc(safeHref(props.url))}">${img}<span class="bookmark-text"><strong>${esc(props.title || props.url || '')}</strong>${desc ? `<span>${esc(desc)}</span>` : ''}<small>${esc(props.siteName || props.url || '')}</small></span></a>${children}`;
+      return `<a class="bookmark" href="${esc(safeHref(props.url))}">${img}<span class="bookmark-text"><strong>${esc(props.title || props.url || '')}</strong>${desc ? `<span>${esc(desc)}</span>` : ''}${author ? `<em class="bookmark-author">${esc(author)}</em>` : ''}<small>${esc(props.siteName || props.url || '')}</small></span></a>${children}`;
     }
     case 'math': return `<pre class="math">${esc(plainText(block.content))}</pre>${children}`;
     case 'mermaid': return `<pre class="mermaid">${esc(plainText(block.content))}</pre>${children}`;
@@ -188,6 +189,7 @@ const DOC_CSS = [
   '  .bookmark-image { width: 72px; height: 52px; object-fit: cover; border-radius: 6px; }',
   '  .bookmark-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }',
   '  .bookmark-text span { font-size: 12.5px; opacity: .75; }',
+  '  .bookmark-author { font-style: normal; font-size: 11.5px; opacity: .65; }',
   '  .bookmark-text small { font-size: 11px; opacity: .6; }',
   '  mark { color: inherit; }',
   '  details { margin: 8px 0; } summary { cursor: pointer; }',
