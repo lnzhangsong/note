@@ -178,6 +178,23 @@ const hexLuminance = (v?: string): number | null => {
   const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
+function textOfBlock(b: any): string {
+  const inline = (c: any): string => {
+    if (!c) return '';
+    if (typeof c === 'string') return c;
+    if (Array.isArray(c)) return c.map(inline).join('');
+    if (c.type === 'text') return String(c.text || '');
+    if (c.type === 'mathInline') return String(c.props?.latex || '');
+    if (c.content) return inline(c.content);
+    return '';
+  };
+  if (!b) return '';
+  let t = typeof b.content === 'string' ? b.content : inline(b.content);
+  if (b.type === 'bookmark') t = [b.props?.title, b.props?.description].filter(Boolean).join(' ');
+  else if (b.type === 'pageLink') t = String(b.props?.title || '');
+  else if (b.type === 'image' || b.type === 'video' || b.type === 'file' || b.type === 'audio') t = String(b.props?.name || b.props?.caption || '');
+  return t.replace(/\s+/g, ' ').trim();
+}
 function countChars(blocks: any[]): number {
   let n = 0;
   const inline = (c: any): void => { if (!c) return; if (typeof c === 'string') { n += c.replace(/\s/g, '').length; return; } if (Array.isArray(c)) { c.forEach(inline); return; } if (c.type === 'text') { n += String(c.text || '').replace(/\s/g, '').length; return; } if (c.content) inline(c.content); };
@@ -337,6 +354,9 @@ export default function App() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('format');
   const [insertQuery, setInsertQuery] = useState('');
+  const [tocOpen, setTocOpen] = useState(false);
+  const [tocTab, setTocTab] = useState<'outline' | 'search' | 'attachments'>('outline');
+  const [tocQuery, setTocQuery] = useState('');
   const [inlineMathOpen, setInlineMathOpen] = useState(false);
   const [inlineMathDraft, setInlineMathDraft] = useState('E = mc^2');
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
@@ -379,7 +399,7 @@ export default function App() {
     showToast(e?.message || '操作失败', 'err');
   }, [showToast]);
 
-  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setCommentComposer(null); setReactionFor(null); setCommentText(''); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); setVersionsOpen(false); }, []);
+  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setCommentComposer(null); setReactionFor(null); setCommentText(''); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); setVersionsOpen(false); setTocOpen(false); }, []);
 
   const goHome = useCallback(() => { setTablePickerOpen(false); clearDoc(); syncDocRoute(null, 'push'); }, [clearDoc]);
 
@@ -509,6 +529,16 @@ export default function App() {
     } catch { showToast('当前块不支持该设置', 'err'); }
   }, [showToast, syncActiveFromEditor]);
   const openDocFromBlock = useCallback((id: string) => { setSearch(''); void openDoc(id); }, [openDoc]);
+  const jumpToTocBlock = useCallback((id: string) => {
+    try {
+      const ed = editorRef.current as any;
+      ed?.setTextCursorPosition?.(id, 'start');
+    } catch { /* ignore */ }
+    try {
+      const el = document.querySelector('.editor-host .bn-block-outer[data-id="' + (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id) + '"]') as HTMLElement | null;
+      el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    } catch { /* ignore */ }
+  }, []);
   const insertPartial = useCallback((block: any) => {
     const ed = editorRef.current;
     if (!ed) { showToast('编辑器尚未就绪', 'err'); return; }
@@ -1213,6 +1243,47 @@ export default function App() {
     return () => document.removeEventListener('selectionchange', onSel);
   }, [syncActiveFromEditor]);
 
+  const tocOutline = useMemo(() => {
+    const out: { id: string; level: number; text: string }[] = [];
+    const walk = (arr: any[]) => {
+      for (const b of arr || []) {
+        if (b?.type === 'heading' && b?.id) out.push({ id: b.id, level: Math.max(1, Math.min(4, Number(b.props?.level) || 1)), text: textOfBlock(b) || '无标题' });
+        if (Array.isArray(b?.children)) walk(b.children);
+      }
+    };
+    walk(doc?.blocks || []);
+    return out;
+  }, [doc?.blocks]);
+  const tocAttachments = useMemo(() => {
+    const out: { id: string; kind: string; label: string; url: string }[] = [];
+    const walk = (arr: any[]) => {
+      for (const b of arr || []) {
+        if (['image', 'video', 'file', 'audio'].includes(b?.type) && b?.id) {
+          const kind = b.type === 'image' ? '图片' : b.type === 'video' ? '视频' : b.type === 'audio' ? '音频' : '文件';
+          out.push({ id: b.id, kind, label: textOfBlock(b) || kind, url: String(b.props?.url || '') });
+        }
+        if (Array.isArray(b?.children)) walk(b.children);
+      }
+    };
+    walk(doc?.blocks || []);
+    return out;
+  }, [doc?.blocks]);
+  const tocResults = useMemo(() => {
+    const q = tocQuery.trim().toLowerCase();
+    if (!q) return [] as { id: string; type: string; text: string }[];
+    const out: { id: string; type: string; text: string }[] = [];
+    const walk = (arr: any[]) => {
+      for (const b of arr || []) {
+        if (b?.id) {
+          const text = textOfBlock(b);
+          if (text && text.toLowerCase().includes(q)) out.push({ id: b.id, type: b.type || 'paragraph', text });
+        }
+        if (Array.isArray(b?.children)) walk(b.children);
+      }
+    };
+    walk(doc?.blocks || []);
+    return out.slice(0, 40);
+  }, [doc?.blocks, tocQuery]);
   if (auth === 'checking') return (
     <div className='app'>
       <aside className='sidebar' />
@@ -1327,13 +1398,14 @@ export default function App() {
         </div>
       </aside>
 
-      <main className={'main' + (doc && inspectorOpen ? ' with-inspector' : '')}>
+      <main className={'main' + (doc && inspectorOpen ? ' with-inspector' : '') + (doc && tocOpen ? ' with-toc' : '')}>
         {doc ? (
           <>
             <header className={'topbar doc-topbar' + (doc.cover ? ' over-cover' : '')} style={{ '--cw-topbar-bg': pageBg, color: themePage ? '#e8e8e8' : undefined } as CSSProperties}>
               <div className='topbar-left'>
                 <button className='round-btn' title='返回文档列表' onClick={goHome}><ArrowLeft size={18} /></button>
                 <button className={'round-btn' + (inspectorOpen && inspectorTab === 'insert' ? ' active' : '')} title='插入' onClick={() => toggleInspector('insert')}><Plus size={18} /></button>
+                <button className={'round-btn' + (tocOpen ? ' active' : '')} title='目录' aria-label='目录' onClick={() => setTocOpen((v) => !v)}><List size={17} /></button>
                 {parentDoc ? <button className='parent-back-btn' title='返回父页' onClick={() => void openDoc(parentDoc.id)}><ArrowLeft size={13} /> 返回父页</button> : null}
                 <span className={'breadcrumb' + (parentChain.length ? ' has-parent' : '')}>
                   {parentChain.length ? parentChain.map((p, i) => (
@@ -1359,6 +1431,42 @@ export default function App() {
                 <input ref={coverFileRef} type='file' accept='image/*' className='hidden-file' onChange={onCoverFile} />
               </div>
             </header>
+            {tocOpen ? (
+              <aside className='doc-toc-panel' aria-label='文档目录' onClick={(e) => e.stopPropagation()}>
+                <div className='doc-toc-head'><span>目录</span><button type='button' title='关闭目录' aria-label='关闭目录' onClick={() => setTocOpen(false)}><X size={14} /></button></div>
+                <div className='doc-toc-tabs'>
+                  {(['outline', 'search', 'attachments'] as const).map((t) => (
+                    <button key={t} type='button' className={'doc-toc-tab' + (tocTab === t ? ' active' : '')} onClick={() => setTocTab(t)}>{t === 'outline' ? '大纲' : t === 'search' ? '搜索' : '附件'}</button>
+                  ))}
+                </div>
+                {tocTab === 'outline' ? (
+                  tocOutline.length ? (
+                    <div className='doc-toc-list'>
+                      {tocOutline.map((h) => (
+                        <button key={h.id} type='button' className='doc-toc-item' style={{ paddingLeft: 8 + (h.level - 1) * 12 }} onClick={() => jumpToTocBlock(h.id)}><span className='doc-toc-text'>{h.text}</span></button>
+                      ))}
+                    </div>
+                  ) : <div className='doc-toc-empty'>暂无标题</div>
+                ) : null}
+                {tocTab === 'search' ? (
+                  <>
+                    <div className='doc-toc-search'><Search size={13} /><input value={tocQuery} onChange={(e) => setTocQuery(e.target.value)} placeholder='在文档中查找' aria-label='在文档中查找' /></div>
+                    {tocQuery.trim() ? (
+                      tocResults.length ? <div className='doc-toc-list'>{tocResults.map((r) => <button key={r.id} type='button' className='doc-toc-item' onClick={() => jumpToTocBlock(r.id)}><span className='doc-toc-text'>{r.text}</span></button>)}</div> : <div className='doc-toc-empty'>没有匹配内容</div>
+                    ) : <div className='doc-toc-empty'>输入关键词查找块并跳转</div>}
+                  </>
+                ) : null}
+                {tocTab === 'attachments' ? (
+                  tocAttachments.length ? (
+                    <div className='doc-toc-list'>
+                      {tocAttachments.map((a) => (
+                        <button key={a.id} type='button' className='doc-toc-item' onClick={() => jumpToTocBlock(a.id)}><span className='doc-toc-kind'>{a.kind}</span><span className='doc-toc-text'>{a.label}</span></button>
+                      ))}
+                    </div>
+                  ) : <div className='doc-toc-empty'>暂无附件</div>
+                ) : null}
+              </aside>
+            ) : null}
 
             <div className={'editor-scroll' + (doc.cover ? ' has-cover' : '') + (pageBgImg ? ' has-page-bg' : '') + ' spacing-' + spacing} style={doc.cover ? { ...coverStyle(doc.cover), backgroundAttachment: 'scroll' } : pageBgImg ? { backgroundImage: `url(${pageBgImg})`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: pageBg }}>
               <div className='doc-sheet' style={{ background: sheetBg, maxWidth: pageWidth === 'wide' ? 1120 : 800 }}>

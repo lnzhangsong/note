@@ -1450,3 +1450,23 @@ html[data-theme='dark'] .tool-capsule .capsule-icon.active { background: rgba(25
 
 /* Gallery columns are resolved purely by CSS so the grid never reflows after mount */
 .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+
+/* Document outline panel (大纲 / 搜索 / 附件) */
+.doc-toc-panel { position: absolute; left: 12px; top: 68px; bottom: 14px; width: 228px; z-index: 35; display: flex; flex-direction: column; box-sizing: border-box; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
+.main.with-toc .editor-scroll { margin-left: 240px; }
+.doc-toc-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.doc-toc-head button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: none; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.doc-toc-head button:hover { background: color-mix(in srgb, currentColor 10%, transparent); color: var(--text); }
+.doc-toc-tabs { display: flex; gap: 2px; padding: 3px; margin-bottom: 8px; border-radius: 9px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.doc-toc-tab { flex: 1; padding: 5px 0; border: none; border-radius: 7px; background: transparent; color: var(--muted); font-size: 11.5px; cursor: pointer; }
+.doc-toc-tab.active { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.doc-toc-search { display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 9px; color: var(--muted); }
+.doc-toc-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--text); font-size: 12.5px; }
+.doc-toc-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.doc-toc-item { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px; border: none; border-radius: 7px; background: transparent; color: var(--text); text-align: left; font-size: 12.5px; cursor: pointer; }
+.doc-toc-item:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+.doc-toc-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-toc-kind { flex: 0 0 auto; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, currentColor 8%, transparent); font-size: 10.5px; color: var(--muted); }
+.doc-toc-empty { padding: 18px 6px; text-align: center; font-size: 12px; color: var(--muted); }
+html[data-theme='dark'] .doc-toc-tab.active { box-shadow: none; background: #333338; }
+@media (max-width: 900px) { .main.with-toc .editor-scroll { margin-left: 0; } .doc-toc-panel { width: 220px; top: 62px; box-shadow: 0 16px 40px rgba(0, 0, 0, .28); } }

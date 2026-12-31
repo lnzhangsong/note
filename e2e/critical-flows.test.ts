@@ -1998,3 +1998,37 @@ test('selecting an image block does not outline the whole editor', async () => {
   assert.ok(outline);
   assert.equal(outline.style, 'none', 'editor container must not draw a focus outline');
 });
+
+test('document outline panel lists headings, searches blocks and jumps to targets', async () => {
+  const blocks: any[] = [
+    { id: 'e2e-toc-h1', type: 'heading', props: { level: 1 }, content: [{ type: 'text', text: '开头标题', styles: {} }], children: [] },
+    { id: 'e2e-toc-p1', type: 'paragraph', props: {}, content: [{ type: 'text', text: '这里包含独特关键词用于搜索', styles: {} }], children: [] },
+    { id: 'e2e-toc-img', type: 'image', props: { url: '/pagecard-icons/adding-text.png', name: '测试图片', caption: '' }, children: [] },
+    { id: 'e2e-toc-h2', type: 'heading', props: { level: 2 }, content: [{ type: 'text', text: '第二节', styles: {} }], children: [] },
+  ];
+  for (let i = 0; i < 22; i++) blocks.push({ id: 'e2e-toc-fill' + i, type: 'paragraph', props: {}, content: [{ type: 'text', text: '填充段落 ' + i + ' ' + '内容'.repeat(30), styles: {} }], children: [] });
+  blocks.push({ id: 'e2e-toc-h3', type: 'heading', props: { level: 2 }, content: [{ type: 'text', text: '底部标题', styles: {} }], children: [] });
+  const doc = await createDoc('E2E 目录面板', blocks);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(500);
+  await page!.click('button[title="目录"]');
+  await page!.waitForSelector('.doc-toc-panel', { timeout: 3000 });
+  const items = await page!.locator('.doc-toc-item').allInnerTexts();
+  assert.deepEqual(items.map((t) => t.trim()), ['开头标题', '第二节', '底部标题']);
+  const margin = await page!.evaluate(() => { const s = document.querySelector('.editor-scroll'); return s ? parseFloat(getComputedStyle(s).marginLeft) : 0; });
+  assert.ok(margin >= 200, 'editor content shifts right for the outline panel: ' + margin);
+  await page!.locator('.doc-toc-item', { hasText: '底部标题' }).click();
+  await page!.waitForFunction(() => { const s = document.querySelector('.editor-scroll'); const el = document.querySelector('.editor-host .bn-block-outer[data-id="e2e-toc-h3"]'); if (!s || !el) return false; const sr = s.getBoundingClientRect(); const er = el.getBoundingClientRect(); return s.scrollTop > 50 && er.top >= sr.top - 80 && er.top < sr.bottom; }, undefined, { timeout: 4000 });
+  await page!.locator('.doc-toc-tab', { hasText: '搜索' }).click();
+  await page!.fill('input[aria-label="在文档中查找"]', '独特关键词');
+  await page!.waitForFunction(() => (document.querySelector('.doc-toc-list')?.textContent || '').includes('独特关键词'), undefined, { timeout: 3000 });
+  await page!.fill('input[aria-label="在文档中查找"]', '完全不存在的内容');
+  await page!.waitForSelector('.doc-toc-empty', { timeout: 2000 });
+  await page!.locator('.doc-toc-tab', { hasText: '附件' }).click();
+  await page!.waitForFunction(() => (document.querySelector('.doc-toc-list')?.textContent || '').includes('测试图片'), undefined, { timeout: 3000 });
+  await page!.click('button[title="关闭目录"]');
+  await page!.waitForSelector('.doc-toc-panel', { state: 'hidden', timeout: 2000 });
+  const marginAfter = await page!.evaluate(() => { const s = document.querySelector('.editor-scroll'); return s ? parseFloat(getComputedStyle(s).marginLeft) : 0; });
+  assert.equal(marginAfter, 0);
+});
