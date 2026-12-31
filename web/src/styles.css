@@ -1696,3 +1696,10 @@ html[data-theme='dark'] .app.doc-mode > .doc-topbar .share-pill { color: #e6e6e6
 .sidebar .sb-foot { position: absolute; left: 14px; bottom: 72px; right: auto; width: auto; display: flex; gap: 2px; padding: 0; border-top: none; background: transparent; z-index: 6; margin: 0; }
 .sidebar .sb-foot .ghost-btn { width: 34px; height: 32px; flex: 0 0 34px; padding: 0; }
 .sidebar .sb-scroll { padding-bottom: 88px; }
+
+/* Sidebar footer: normal bottom bar in flow (not floating), divider on top; doc pages lift it above the pill */
+.sidebar .sb-foot { position: static; left: auto; bottom: auto; right: auto; width: auto; display: flex; justify-content: flex-start; gap: 4px; padding: 8px 0 0; border-top: 1px solid rgba(0, 0, 0, .06); background: transparent; margin: 0; z-index: auto; }
+html[data-theme='dark'] .sidebar .sb-foot { border-top-color: rgba(255, 255, 255, .08); }
+.sidebar .sb-foot .ghost-btn { width: 34px; height: 32px; flex: 0 0 34px; padding: 0; }
+.sidebar.has-doc-pill .sb-foot { margin-bottom: 64px; }
+.sidebar .sb-scroll { padding-bottom: 0; }
