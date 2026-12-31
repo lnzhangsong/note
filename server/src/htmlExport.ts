@@ -101,6 +101,7 @@ function renderBlock(block: Block, options: ExportOptions): string {
       return `<figure><img src="${esc(src)}" alt="${esc(caption || props.name || '')}">${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}</figure>${children}`;
     }
     case 'divider': return `<hr>${children}`;
+    case 'pageBreak': return '<div class="page-break"></div>';
     case 'toggleListItem': return `<details><summary>${inner || '&nbsp;'}</summary>${children}</details>`;
     case 'pageLink': {
       const docId = String(props.docId || '');
@@ -189,8 +190,9 @@ const DOC_CSS = [
   '  .bookmark-text small { font-size: 11px; opacity: .6; }',
   '  mark { color: inherit; }',
   '  details { margin: 8px 0; } summary { cursor: pointer; }',
+  '  .page-break { height: 0; margin: 28px 0; border-top: 1px dashed rgba(127,127,127,.4); break-after: page; page-break-after: always; }',
   '  @media (max-width: 640px) { .doc { margin: 12px; padding: 24px 18px; } }',
-  '  @media print { body { background: #fff; } .doc { box-shadow: none; margin: 0; max-width: none; border-radius: 0; padding: 0; } }',
+  '  @media print { body { background: #fff; } .page-break { border: 0; margin: 0; } .doc { box-shadow: none; margin: 0; max-width: none; border-radius: 0; padding: 0; } }',
 ].join('\n');
 
 export function renderDocumentHtml(document: { title?: string; icon?: string; pageStyle?: Record<string, string>; blocks?: any[] }, options: ExportOptions = {}): string {

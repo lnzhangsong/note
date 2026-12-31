@@ -75,7 +75,7 @@ const INSERT_GROUPS: { title: string; items: { label: string; preview: string; a
     { label: '白板', preview: 'whiteboard', action: 'stub', note: '白板尚未实现' },
     { label: '图片', preview: 'image', action: 'image' },
     { label: '文件', preview: 'file', action: 'file' },
-    { label: '分页符', preview: 'pagebreak', action: 'stub', note: '分页符尚未实现' },
+    { label: '分页符', preview: 'pagebreak', action: 'pagebreak' },
   ] },
   { title: '富区块', items: [
     { label: '表格', preview: 'table', action: 'table' },
@@ -99,7 +99,7 @@ const INSERT_GROUPS: { title: string; items: { label: string; preview: string; a
     { label: '薄型', preview: 'sep-l', action: 'divider' },
     { label: '常规', preview: 'sep-r', action: 'divider' },
     { label: '小标题', preview: 'sep-h', action: 'divider' },
-    { label: '分页符', preview: 'pagebreak', action: 'stub', note: '分页符尚未实现' },
+    { label: '分页符', preview: 'pagebreak', action: 'pagebreak' },
   ] },
   { title: '媒体', items: [
     { label: '图片', preview: 'image', action: 'image' },
@@ -523,6 +523,7 @@ export default function App() {
         case 'image': pickAndInsertFile('image'); break;
         case 'file': pickAndInsertFile('file'); break;
         case 'code': insertPartial({ type: 'codeBlock' }); break;
+        case 'pagebreak': insertPartial({ type: 'pageBreak' }); break;
         case 'table': setTablePickerOpen(true); break;
         case 'divider': insertPartial({ type: 'divider' }); break;
         case 'h1': insertPartial({ type: 'heading', props: { level: 1 } }); break;

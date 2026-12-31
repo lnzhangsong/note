@@ -969,3 +969,30 @@ test('code blocks can override the theme per block and persist it', async () => 
   const afterReloadBg = await page!.evaluate(() => getComputedStyle(document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]')!).backgroundColor);
   assert.equal(afterReloadBg, 'rgb(246, 245, 243)');
 });
+
+test('page breaks insert from the panel, slash menu and HTML export', async () => {
+  const doc = await createDoc('E2E 分页符', [
+    { id: 'e2e-pb1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'before break', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  await page!.click('button[title="插入"]');
+  await page!.waitForSelector('.insert-tile', { timeout: 3000 });
+  await page!.locator('.insert-tile[title="分页符"]').first().click();
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="pageBreak"]', { timeout: 5000 });
+  const para = page!.locator('.editor-host .bn-block-content[data-content-type="paragraph"] .bn-inline-content').first();
+  await para.click(); await page!.keyboard.press('End'); await page!.keyboard.press('Enter'); await page!.keyboard.type('/page');
+  await page!.waitForSelector('.bn-suggestion-menu', { timeout: 3000 });
+  await page!.waitForFunction(() => !!document.querySelector('.bn-suggestion-menu')?.textContent?.includes('分页符'), undefined, { timeout: 3000 });
+  await page!.locator('.bn-suggestion-menu-item:has-text("分页符")').first().click();
+  await page!.waitForFunction(() => document.querySelectorAll('.editor-host .bn-block-content[data-content-type="pageBreak"]').length >= 2, undefined, { timeout: 3000 });
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.ok(saved.blocks.filter((b: any) => b.type === 'pageBreak').length >= 2, 'page breaks saved');
+  const exportRes = await context!.request.get(base + '/api/documents/' + doc.id + '/export/html');
+  const html = await exportRes.text();
+  assert.ok(html.includes('class="page-break"'), 'page break markup in HTML export');
+  assert.ok(html.includes('page-break-after: always'), 'page break CSS in HTML export');
+  await page!.keyboard.press('Escape');
+});

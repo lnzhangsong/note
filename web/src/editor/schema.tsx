@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { createReactBlockSpec } from '@blocknote/react';
-import { BlockNoteSchema, defaultBlockSpecs, plainContentToString } from '@blocknote/core';
+import { BlockNoteSchema, createPageBreakBlockSpec, defaultBlockSpecs, plainContentToString } from '@blocknote/core';
 import { SyntaxHighlightingExtension } from '@blocknote/core/extensions';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
@@ -222,7 +222,7 @@ const codeBlockWithTheme = (() => {
 
 export const editorSchema = BlockNoteSchema.create({
   blockSpecs: withLayoutProps({
-    ...defaultBlockSpecs, codeBlock: codeBlockWithTheme, callout: CalloutBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(),
+    ...defaultBlockSpecs, codeBlock: codeBlockWithTheme, pageBreak: createPageBreakBlockSpec(), callout: CalloutBlock(), math: MathBlock(), mermaid: MermaidBlock(), bookmark: BookmarkBlock(), pageLink: PageLinkBlock(),
   }),
 });
 

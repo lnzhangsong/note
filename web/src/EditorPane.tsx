@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from 'react';
 import type { DefaultReactSuggestionItem } from '@blocknote/react';
-import { useCreateBlockNote, SuggestionMenuController, getDefaultReactSlashMenuItems } from '@blocknote/react';
+import { useCreateBlockNote, SuggestionMenuController, getDefaultReactSlashMenuItems, getPageBreakReactSlashMenuItems } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import { defaultToggledState } from '@blocknote/core';
 import { zh } from '@blocknote/core/locales';
@@ -322,7 +322,11 @@ const hostRef = useRef<HTMLDivElement>(null);
         onItemClick: () => insertSlashBlock(makeTableBlock(rows, cols)),
       }];
     }
-    const all = [...(getDefaultReactSlashMenuItems(editor as any) as DefaultReactSuggestionItem[]), ...customSlashItems];
+    const all = [
+      ...(getDefaultReactSlashMenuItems(editor as any) as DefaultReactSuggestionItem[]),
+      ...(getPageBreakReactSlashMenuItems(editor as any) as DefaultReactSuggestionItem[]),
+      ...customSlashItems,
+    ];
     if (!q) return all;
     const lower = q.toLowerCase();
     return all.filter((item) => [item.title, item.subtext || '', ...(item.aliases || [])].join(' ').toLowerCase().includes(lower));

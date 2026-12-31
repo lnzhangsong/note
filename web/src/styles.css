@@ -498,6 +498,12 @@ html[data-theme='dark'] .error-card { background: #1f1f1f; border-color: rgba(25
 /* Lightbox caption / alt editing */
 .cw-lightbox-panel img { max-height: 74vh; }
 
+/* Page break block (print) */
+@media print {
+  .doc-page .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='pageBreak']) { break-after: page; page-break-after: always; }
+  .doc-page .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='pageBreak']) .bn-block-content { display: none !important; }
+}
+
 /* Per-block code block theme overrides */
 html[data-theme='dark'] .editor-host .bn-block-outer[data-cw-code-theme='light'] .bn-block-content[data-content-type='codeBlock'] { background: #f6f5f3 !important; color: #24292e !important; }
 html[data-theme='dark'] .editor-host .bn-block-outer[data-cw-code-theme='light'] .bn-block-content[data-content-type='codeBlock'] .shiki { color: var(--shiki-light) !important; }
