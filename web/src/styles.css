@@ -1506,9 +1506,9 @@ html[data-theme='dark'] .doc-toc-tab.active { background: #34343a; box-shadow: n
 .info-tags .tag-chip { height: 17px; padding: 0 4px 0 7px; line-height: 17px; box-sizing: border-box; }
 
 /* TOC shares the left sidebar slot; it never takes width from the content area */
-.sidebar.sidebar-toc.doc-toc-panel { position: static; left: auto; top: auto; bottom: auto; width: 240px; flex: 0 0 240px; height: 100%; padding: 16px 12px 10px 16px; border: none; border-radius: 0; box-shadow: none; z-index: auto; animation: none; box-sizing: border-box; }
+.sidebar.sidebar-toc.doc-toc-panel { position: relative; left: auto; top: auto; bottom: auto; width: 240px; flex: 0 0 240px; height: 100%; padding: 16px 12px 10px 16px; border: none; border-radius: 0; box-shadow: none; z-index: auto; animation: none; box-sizing: border-box; }
 .main.with-toc .editor-scroll { margin-left: 0; }
-@media (max-width: 900px) { .sidebar.sidebar-toc.doc-toc-panel { position: static; width: 240px; flex: 0 0 240px; max-width: none; border-right: none; box-shadow: none; } }
+@media (max-width: 900px) { .sidebar.sidebar-toc.doc-toc-panel { position: relative; width: 240px; flex: 0 0 240px; max-width: none; border-right: none; box-shadow: none; } }
 @media (max-width: 720px) { .sidebar.sidebar-toc.doc-toc-panel { width: 208px; flex: 0 0 208px; } }
 
 /* Bottom-left floating sidebar switch (folders / document outline) */

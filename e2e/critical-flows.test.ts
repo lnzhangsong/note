@@ -2016,6 +2016,17 @@ test('document outline panel lists headings, searches blocks and jumps to target
   const widthToc = await page!.evaluate(() => document.querySelector('.editor-scroll')?.getBoundingClientRect().width || 0);
   assert.equal(await page!.locator('.sidebar-mode-pill').isVisible(), true, 'floating sidebar switch is visible in document view');
   assert.equal(await page!.locator('.sidebar-mode-pill button[title="文档目录"]').getAttribute('aria-selected'), 'true');
+  const pillGeo = await page!.evaluate(() => {
+    const pill = document.querySelector('.sidebar-mode-pill') as HTMLElement | null;
+    const side = document.querySelector('aside.sidebar.doc-toc-panel') as HTMLElement | null;
+    if (!pill || !side) return null;
+    const p = pill.getBoundingClientRect(); const s = side.getBoundingClientRect();
+    return { pillCenterX: p.x + p.width / 2, sideCenterX: s.x + s.width / 2, pillBottomGap: s.bottom - p.bottom, inside: p.left >= s.left && p.right <= s.right && p.top >= s.top && p.bottom <= s.bottom };
+  });
+  assert.ok(pillGeo, 'pill and sidebar should exist');
+  assert.ok(Math.abs(pillGeo!.pillCenterX - pillGeo!.sideCenterX) <= 2, 'pill is horizontally centered in the sidebar: ' + JSON.stringify(pillGeo));
+  assert.ok(pillGeo!.pillBottomGap >= 8 && pillGeo!.pillBottomGap <= 24, 'pill sits near the bottom of the sidebar');
+  assert.equal(pillGeo!.inside, true, 'pill must not float over the content area');
   assert.equal(await page!.locator('aside.sidebar.doc-toc-panel').count(), 1, 'outline lives in the left sidebar slot');
   await page!.click('.sidebar-mode-pill button[title="文件夹"]');
   await page!.waitForSelector('.doc-toc-panel', { state: 'hidden', timeout: 2000 });
