@@ -1455,3 +1455,49 @@ test('hovering a block reveals a block actions menu button', async () => {
   await page!.keyboard.press('Escape');
   await page!.waitForSelector('.cw-block-ctx', { state: 'hidden', timeout: 2000 });
 });
+
+test('share dialog copies the document link and offers exports', async () => {
+  const doc = await createDoc('E2E 共享面板', [
+    { id: 'e2e-share1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'share me', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.share-pill', { timeout: 10000 });
+  await context!.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {});
+  await page!.locator('.share-pill').click();
+  await page!.waitForSelector('.cw-share-panel', { timeout: 3000 });
+  const link = await page!.locator('.cw-share-field input').inputValue();
+  assert.ok(link.endsWith('/doc/' + doc.id), 'share link points at document: ' + link);
+  const dialogText = await page!.locator('.cw-share-panel').innerText();
+  for (const item of ['导出 HTML', '导出 Markdown', '打印 / PDF']) assert.ok(dialogText.includes(item), 'share dialog missing ' + item);
+  await page!.locator('.cw-share-copy').click();
+  await page!.waitForFunction(() => (document.querySelector('.cw-share-copy')?.textContent || '').includes('已复制'), null, { timeout: 3000 });
+  assert.equal(await page!.evaluate(() => navigator.clipboard.readText()), link);
+  await page!.locator('.cw-share-close').click();
+  await page!.waitForSelector('.cw-share-panel', { state: 'hidden', timeout: 2000 });
+});
+
+test('custom style panel edits page colors and persists', async () => {
+  const doc = await createDoc('E2E 定制风格', [
+    { id: 'e2e-style1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'custom style', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
+  await page!.locator('button[title="样式"]').click();
+  await page!.waitForSelector('.style-tab', { timeout: 3000 });
+  await page!.locator('.style-pill:has-text("定制风格")').click();
+  await page!.waitForSelector('.style-custom-panel', { timeout: 3000 });
+  const bg = page!.locator('input[aria-label="自定义页面背景"]');
+  await bg.evaluate((el) => {
+    const input = el as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(input, '#123456');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page!.waitForTimeout(700);
+  assert.equal(await bg.inputValue(), '#123456');
+  const pageBg = await page!.locator('.editor-scroll').evaluate((el) => getComputedStyle(el).backgroundColor);
+  assert.equal(pageBg, 'rgb(18, 52, 86)');
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.equal(saved.pageStyle['page-bg'], '#123456');
+  await page!.locator('.inspector-close').click();
+});

@@ -157,6 +157,13 @@ const fontStack = (font?: string): string | undefined => {
   return undefined;
 };
 const firstColor = (v?: string): string => ((v || '').trim().split(' ')[0] || '');
+const toHexColor = (v: string | undefined, fallback: string): string => {
+  const m = (v || '').trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return fallback;
+  let h = m[1];
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  return '#' + h.toLowerCase();
+};
 const hexLuminance = (v?: string): number | null => {
   const m = (v || '').trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
   if (!m) return null;
@@ -335,6 +342,9 @@ export default function App() {
   const [activeBlockTextColor, setActiveBlockTextColor] = useState('default');
   const [infoTab, setInfoTab] = useState<'info' | 'actions'>('info');
   const [showStylePresets, setShowStylePresets] = useState(false);
+  const [showCustomStyle, setShowCustomStyle] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const [styleColorMenu, setStyleColorMenu] = useState<string | null>(null);
   const [selCapsule, setSelCapsule] = useState<{ quote: string; tableMerge?: boolean } | null>(null);
   const [capsuleMoreOpen, setCapsuleMoreOpen] = useState(false);
@@ -1001,6 +1011,25 @@ export default function App() {
   };
 
 
+  const writeClipboard = async (text: string): Promise<boolean> => {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* fall back */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch { return false; }
+  };
+  const copyShareLink = async () => {
+    if (!doc) return;
+    const url = window.location.origin + '/doc/' + encodeURIComponent(doc.id);
+    const ok = await writeClipboard(url);
+    if (!ok) { showToast('复制失败，请手动选择链接复制', 'err'); return; }
+    setShareCopied(true);
+    window.setTimeout(() => setShareCopied(false), 1600);
+  };
   const importZip = async (f: File) => {
     let entries: Record<string, Uint8Array>;
     try { entries = unzipSync(new Uint8Array(await f.arrayBuffer())); } catch { throw new Error('ZIP 解析失败'); }
@@ -1244,7 +1273,7 @@ export default function App() {
                 {status === 'saving' ? '保存中…' : status === 'saved' ? '已保存' : status === 'error' ? '保存失败' : ''}
               </div>
               <div className='topbar-actions' onClick={(e) => e.stopPropagation()}>
-                <button className='share-pill' title='共享' onClick={() => showToast('共享与协作尚未实现（自托管版）')}><Users size={15} /> 共享</button>
+                <button className='share-pill' title='共享' onClick={() => { setShareCopied(false); setShareOpen(true); }}><Users size={15} /> 共享</button>
                 <div className='tool-capsule' onMouseDown={(e) => e.preventDefault()}>
                   <button className='capsule-text' onClick={() => toggleInspector('format')}>格式</button>
                   <button className='capsule-icon' title='样式' onClick={() => toggleInspector('style')}><Palette size={16} /></button>
@@ -1369,8 +1398,18 @@ export default function App() {
                     </div>
                     <div className='style-pills'>
                       <button className='style-pill' onClick={() => setShowStylePresets((v) => !v)}><span className='style-pill-ico'>🎨</span> 所有样式</button>
-                      <button className='style-pill' onClick={() => showToast('定制风格即将支持：可先用下方颜色/字体组合')}><span className='style-pill-ico'>✨</span> 定制风格</button>
+                      <button className='style-pill' aria-expanded={showCustomStyle} onClick={() => setShowCustomStyle((v) => !v)}><span className='style-pill-ico'>✨</span> 定制风格</button>
                     </div>
+                    {showCustomStyle ? (
+                      <div className='style-custom-panel'>
+                        <div className='style-section-label'>自定义配色</div>
+                        <label className='style-custom-row'><span>页面背景</span><input type='color' aria-label='自定义页面背景' value={toHexColor(pageBg, themePage ? '#161616' : '#f3f1ed')} onChange={(e) => applyPageStyle({ 'page-bg': e.target.value })} /></label>
+                        <label className='style-custom-row'><span>文档颜色</span><input type='color' aria-label='自定义文档颜色' value={toHexColor(sheetBg, themePage ? '#1f1f1f' : '#ffffff')} onChange={(e) => applyPageStyle({ 'doc-color': e.target.value })} /></label>
+                        <label className='style-custom-row'><span>文本颜色</span><input type='color' aria-label='自定义文本颜色' value={toHexColor(textColor, themePage ? '#e8e8e8' : '#1d1d1f')} onChange={(e) => applyPageStyle({ 'text-color': e.target.value })} /></label>
+                        <button type='button' className='style-custom-reset' onClick={() => applyPageStyle({ 'page-bg': '', 'doc-color': '', 'text-color': '' })}>恢复默认配色</button>
+                        <div className='panel-hint'>自定义颜色会随文档保存；字体、宽页与间距可在下方继续调整。</div>
+                      </div>
+                    ) : null}
                     {showStylePresets ? (
                       <div className='preset-grid'>
                         {STYLE_PRESETS.map((p) => (
@@ -1507,6 +1546,29 @@ export default function App() {
                   </div>
                 ) : null}
               </>
+            ) : null}
+            {shareOpen && doc ? (
+              <div className='cw-share-backdrop' onClick={() => setShareOpen(false)}>
+                <div className='cw-share-panel' role='dialog' aria-label='共享文档' onClick={(e) => e.stopPropagation()}>
+                  <div className='cw-share-head'>
+                    <div>
+                      <div className='cw-share-title'>共享文档</div>
+                      <div className='cw-share-sub'>{doc.title || '未命名文档'}</div>
+                    </div>
+                    <button type='button' className='cw-share-close' title='关闭' aria-label='关闭共享面板' onClick={() => setShareOpen(false)}><X size={16} /></button>
+                  </div>
+                  <div className='cw-share-field'>
+                    <input type='text' readOnly aria-label='文档链接' value={window.location.origin + '/doc/' + encodeURIComponent(doc.id)} onFocus={(e) => e.currentTarget.select()} />
+                    <button type='button' className='cw-share-copy' onClick={() => void copyShareLink()}>{shareCopied ? <Check size={14} /> : <Copy size={14} />} {shareCopied ? '已复制' : '复制链接'}</button>
+                  </div>
+                  <div className='cw-share-hint'>本项目为本地自托管版本，不提供协作者邀请或权限管理。可复制链接，或导出后分享。</div>
+                  <div className='cw-share-actions'>
+                    <button type='button' onClick={() => { exportHtml(); }}><Download size={14} /> 导出 HTML</button>
+                    <button type='button' onClick={() => { exportMarkdown(); }}><Download size={14} /> 导出 Markdown</button>
+                    <button type='button' onClick={() => { setShareOpen(false); window.setTimeout(() => window.print(), 50); }}><FileText size={14} /> 打印 / PDF</button>
+                  </div>
+                </div>
+              </div>
             ) : null}
 
           </>
