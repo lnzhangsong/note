@@ -5,13 +5,14 @@ import { useCreateBlockNote, SuggestionMenuController } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import { defaultToggledState } from '@blocknote/core';
 import { zh } from '@blocknote/core/locales';
-import { Check, Copy, ExternalLink, MoreHorizontal, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Copy, ExternalLink, Link2, Maximize2, MoreHorizontal, Trash2, X } from 'lucide-react';
 import { api } from './api';
 import { editorSchema, editorExtensions, DocNavContext } from './editor/schema';
 import { observeRichLayout } from './editor/richLayout';
+import { CODE_LANGS, codeLabel } from './editor/codeLanguages';
+import { CodeBlockOverlay } from './editor/CodeBlockOverlay';
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
-const CODE_LANGS: [string, string][] = [['text', 'Plain Text'], ['javascript', 'JavaScript'], ['typescript', 'TypeScript'], ['jsx', 'JSX'], ['tsx', 'TSX'], ['json', 'JSON'], ['bash', 'Bash'], ['python', 'Python'], ['css', 'CSS'], ['html', 'HTML'], ['markdown', 'Markdown'], ['sql', 'SQL'], ['go', 'Go'], ['rust', 'Rust'], ['yaml', 'YAML'], ['java', 'Java'], ['c', 'C'], ['cpp', 'C++'], ['php', 'PHP'], ['ruby', 'Ruby'], ['swift', 'Swift'], ['diff', 'Diff'], ['xml', 'XML'], ['toml', 'TOML']];
 
 export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, mentionDocs, skipUnmountSaveRef }: {
   docId: string; blocks: any[]; saveBlocks: (id: string, blocks: any[]) => Promise<void>; onReady: (editor: any) => void; onStatus: (s: SaveState) => void; onOpenDoc: (id: string) => void; mentionDocs: { id: string; title: string; icon: string }[]; skipUnmountSaveRef?: { current: boolean };
@@ -41,6 +42,9 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [codeTip, setCodeTip] = useState<{ blockId: string; top: number; left: number; language: string; text: string } | null>(null);
   const [codeMenuOpen, setCodeMenuOpen] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
+  const [codeLinkCopied, setCodeLinkCopied] = useState(false);
+  const [codeFullscreen, setCodeFullscreen] = useState<{ label: string; html: string; text: string } | null>(null);
+  const [linkedRect, setLinkedRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const codeHideTimer = useRef<number | null>(null);
  const hostRef = useRef<HTMLDivElement>(null);
   const [revealed, setRevealed] = useState(false);
@@ -69,6 +73,12 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   }, [codeTip, codeMenuOpen]);
   useEffect(() => () => { if (codeHideTimer.current !== null) window.clearTimeout(codeHideTimer.current); }, []);
   useEffect(() => {
+    if (!codeFullscreen) return;
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setCodeFullscreen(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [codeFullscreen]);
+  useEffect(() => {
     if (!linkMenu) return;
     const onDown = (ev: MouseEvent) => { if (!(ev.target as HTMLElement)?.closest?.('.cw-link-menu')) setLinkMenu(null); };
     const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setLinkMenu(null); };
@@ -83,6 +93,40 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
     let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => setRevealed(true)); });
     return () => { cancelAnimationFrame(raf); onReady(null); };
   }, [editor, onReady]);
+  useEffect(() => {
+    if (!revealed) return;
+    let highlighted = false;
+    let highlightTimer = 0;
+    let timers: number[] = [];
+    const jump = () => {
+      if (highlighted) return;
+      const match = window.location.hash.match(/^#block-(.+)$/);
+      if (!match) return;
+      const id = decodeURIComponent(match[1]);
+      const el = hostRef.current?.querySelector('.bn-block-outer[data-id="' + (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id) + '"]') as HTMLElement | null;
+      if (!el) return;
+      highlighted = true;
+      el.scrollIntoView({ block: 'center' });
+      const rect = el.getBoundingClientRect();
+      setLinkedRect({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
+      window.clearTimeout(highlightTimer);
+      highlightTimer = window.setTimeout(() => setLinkedRect(null), 1800);
+    };
+    const start = () => {
+      highlighted = false;
+      window.clearTimeout(highlightTimer);
+      setLinkedRect(null);
+      timers.forEach((t) => window.clearTimeout(t));
+      timers = [0, 350, 900].map((ms) => window.setTimeout(jump, ms));
+    };
+    start();
+    window.addEventListener('hashchange', start);
+    return () => {
+      window.removeEventListener('hashchange', start);
+      timers.forEach((t) => window.clearTimeout(t));
+      window.clearTimeout(highlightTimer);
+    };
+  }, [revealed]);
   useEffect(() => {
     // Craft's Reading List opens its first toggle only; other toggles stay collapsed by default.
     const first = ((editor.document as any[]) || []).find((b) => b?.type === 'toggleListItem' && (b?.children?.length));
@@ -99,7 +143,8 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   useEffect(() => {
     const rootEl = document.querySelector('.editor-host') as HTMLElement | null;
     if (!rootEl) return;
-    return observeRichLayout(rootEl);
+  const stopRich = observeRichLayout(rootEl);
+  return () => { stopRich(); };
   }, [editor]);
 
   const timer = useRef<number | null>(null);
@@ -257,6 +302,50 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
       setCodeTip((prev) => (prev ? { ...prev, language } : prev));
     } catch { /* ignore */ }
   };
+  const copyPlainText = async (text: string) => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch { /* fallback */ }
+    if (!ok) {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = text; textarea.style.position = 'fixed'; textarea.style.opacity = '0';
+        document.body.appendChild(textarea); textarea.select();
+        ok = document.execCommand('copy'); textarea.remove();
+      } catch { /* ignore */ }
+    }
+    return ok;
+  };
+  const insertCodeSibling = (placement: 'before' | 'after') => {
+    if (!codeTip) return;
+    try {
+      const block = (editor as any).getBlock?.(codeTip.blockId);
+      if (block) (editor as any).insertBlocks([{ type: 'paragraph' }], block, placement, { updateSelection: true });
+    } catch { /* ignore */ }
+    setCodeMenuOpen(false); setCodeTip(null);
+  };
+  const deleteCodeBlock = () => {
+    if (!codeTip) return;
+    try {
+      const block = (editor as any).getBlock?.(codeTip.blockId);
+      if (block) (editor as any).removeBlocks([block]);
+    } catch { /* ignore */ }
+    setCodeMenuOpen(false); setCodeTip(null);
+  };
+  const copyCodeBlockLink = async () => {
+    if (!codeTip) return;
+    const url = window.location.origin + '/doc/' + encodeURIComponent(docId) + '#block-' + encodeURIComponent(codeTip.blockId);
+    if (await copyPlainText(url)) { setCodeLinkCopied(true); window.setTimeout(() => setCodeLinkCopied(false), 1200); }
+  };
+  const openCodeFullscreen = () => {
+    if (!codeTip) return;
+    try {
+      const outer = hostRef.current?.querySelector('.bn-block-outer[data-id="' + (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(codeTip.blockId) : codeTip.blockId) + '"]');
+      const pre = outer?.querySelector('.bn-block-content[data-content-type="codeBlock"] pre');
+      if (!pre) return;
+      setCodeFullscreen({ label: codeLabel(codeTip.language), html: pre.innerHTML, text: pre.textContent || '' });
+      setCodeMenuOpen(false);
+    } catch { /* ignore */ }
+  };
   return (
     <DocNavContext.Provider value={navValue}>
       <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onMouseMove={onEditorMouseMove} onMouseLeave={scheduleCodeHide} onClick={(e) => {
@@ -273,6 +362,8 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
         <BlockNoteView editor={editor} theme='light' onChange={handleChange}>
           <SuggestionMenuController triggerCharacter='@' getItems={getMentionItems} />
         </BlockNoteView>
+        <CodeBlockOverlay hostRef={hostRef} />
+        {linkedRect ? <div className='cw-block-linked-ring' style={{ top: linkedRect.top, left: linkedRect.left, width: linkedRect.width, height: linkedRect.height }} /> : null}
       </div>
       {linkMenu ? (
         <div className='cw-link-menu' style={{ left: linkMenu.x, top: linkMenu.y }} onMouseDown={(e) => e.stopPropagation()}>
@@ -298,6 +389,18 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
           {lightbox.caption ? <div className='cw-lightbox-caption'>{lightbox.caption}</div> : null}
         </div>
       ) : null}
+      {codeFullscreen ? (
+        <div className='cw-code-fs' role='dialog' aria-label='代码块全屏'>
+          <div className='cw-code-fs-bar'>
+            <span>{codeFullscreen.label}</span>
+            <div className='cw-code-fs-actions'>
+              <button title='复制代码' onClick={() => void copyPlainText(codeFullscreen.text)}><Copy size={15} /></button>
+              <button title='关闭' onClick={() => setCodeFullscreen(null)}><X size={18} /></button>
+            </div>
+          </div>
+          <pre className='cw-code-fs-code'><code dangerouslySetInnerHTML={{ __html: codeFullscreen.html }} /></pre>
+        </div>
+      ) : null}
       {codeTip ? (
         <div className='cw-code-toolbar' style={{ top: codeTip.top, left: codeTip.left }} onMouseEnter={cancelCodeHide} onMouseLeave={scheduleCodeHide}>
           <button className='cw-code-more' title='代码块操作' onMouseDown={(e) => e.preventDefault()} onClick={() => setCodeMenuOpen((v) => !v)}><MoreHorizontal size={16} /></button>
@@ -305,11 +408,17 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
       ) : null}
       {codeTip && codeMenuOpen ? (
         <div className='cw-code-menu' style={{ top: codeTip.top + 32, left: Math.max(8, codeTip.left - 150) }} onMouseEnter={cancelCodeHide} onMouseLeave={scheduleCodeHide}>
-          <button className='cw-code-menu-item' onClick={() => void copyCode()}>{codeCopied ? <Check size={14} /> : <Copy size={14} />} {codeCopied ? '已复制代码' : '复制代码'}</button>
           <label className='cw-code-lang'><span>语言</span><select value={codeTip.language} onChange={(e) => changeCodeLanguage(e.target.value)}>
             {CODE_LANGS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             {!CODE_LANGS.some(([value]) => value === codeTip.language) ? <option value={codeTip.language}>{codeTip.language || 'text'}</option> : null}
           </select></label>
+          <button className='cw-code-menu-item' onClick={openCodeFullscreen}><Maximize2 size={14} /> 全屏模式</button>
+          <button className='cw-code-menu-item' onClick={() => insertCodeSibling('before')}><ArrowUp size={14} /> 在上方插入区块</button>
+          <button className='cw-code-menu-item' onClick={() => insertCodeSibling('after')}><ArrowDown size={14} /> 在下方插入区块</button>
+          <button className='cw-code-menu-item' onClick={() => void copyCode()}>{codeCopied ? <Check size={14} /> : <Copy size={14} />} {codeCopied ? '已复制代码' : '复制代码'}</button>
+          <button className='cw-code-menu-item' onClick={() => void copyCodeBlockLink()}>{codeLinkCopied ? <Check size={14} /> : <Link2 size={14} />} {codeLinkCopied ? '已复制区块链接' : '复制区块链接'}</button>
+          <div className='cw-code-menu-sep' />
+          <button className='cw-code-menu-item cw-code-menu-danger' onClick={deleteCodeBlock}><Trash2 size={14} /> 删除</button>
         </div>
       ) : null}
     </DocNavContext.Provider>

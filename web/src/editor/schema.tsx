@@ -220,10 +220,24 @@ async function createHighlighter() {
   if (!highlighterPromise) {
     highlighterPromise = (async () => {
       const { createHighlighter } = await import('shiki');
-      return createHighlighter({
-        themes: ['github-light'],
+      const highlighter = await createHighlighter({
+        themes: ['github-light', 'github-dark'],
         langs: ['javascript', 'typescript', 'jsx', 'tsx', 'json', 'bash', 'python', 'css', 'html', 'markdown', 'sql', 'go', 'rust', 'yaml', 'java', 'c', 'cpp', 'php', 'ruby', 'swift', 'diff', 'xml', 'toml'],
       });
+      // Craft docs use `math_formula` as the language for TeX code blocks; Shiki has no such grammar.
+      try {
+        await highlighter.loadLanguage({
+          name: 'math_formula',
+          scopeName: 'source.math_formula',
+          patterns: [
+            { match: '%[^\n]*', name: 'comment.line.percentage' },
+            { match: '\\[a-zA-Z]+', name: 'keyword.control' },
+            { match: '\b\d+(\.\d+)?\b', name: 'constant.numeric' },
+            { match: '[$&^_{}]', name: 'keyword.operator' },
+          ],
+        } as any);
+      } catch { /* keep it as plain text if the custom grammar is rejected */ }
+      return highlighter;
     })();
   }
   return highlighterPromise;

@@ -626,10 +626,10 @@ test('code blocks expose copy and language actions on hover', async () => {
   await page!.click('.cw-code-more');
   await page!.waitForSelector('.cw-code-menu', { timeout: 3000 });
   await context!.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {});
-  await page!.click('.cw-code-menu-item');
+  await page!.click('.cw-code-menu-item:has-text("复制代码")');
   const clip = await page!.evaluate(() => navigator.clipboard.readText()).catch(() => '');
   assert.equal(clip, code);
-  assert.match(await page!.locator('.cw-code-menu-item').innerText(), /已复制代码/);
+  assert.match(await page!.locator('.cw-code-menu-item:has-text("已复制代码")').innerText(), /已复制代码/);
   await page!.selectOption('.cw-code-lang select', 'python');
   await page!.waitForFunction(() => document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]')?.getAttribute('data-language') === 'python', undefined, { timeout: 3000 });
   await page!.waitForTimeout(1400);
@@ -638,4 +638,59 @@ test('code blocks expose copy and language actions on hover', async () => {
   assert.equal(block.props.language, 'python');
   await page!.keyboard.press('Escape');
   await page!.waitForSelector('.cw-code-menu', { state: 'hidden', timeout: 3000 });
+});
+
+test('code blocks expose line numbers, labels, fullscreen and block actions', async () => {
+  const code = 'const answer = 42;\nconsole.log(answer);';
+  const doc = await createDoc('E2E 代码块装饰页', [
+    { id: 'e2e-cb2', type: 'codeBlock', props: { language: 'javascript' }, content: [{ type: 'text', text: code, styles: {} }], children: [] },
+    { id: 'e2e-cb3', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'after code', styles: {} }], children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-block-content[data-content-type="codeBlock"]', { timeout: 10000 });
+  await page!.waitForFunction(() => document.querySelector('.cw-code-linenos')?.textContent === '1\n2', undefined, { timeout: 5000 });
+  assert.equal((await page!.locator('.cw-code-caption').innerText()).trim(), 'JavaScript Code');
+  const colors = await page!.evaluate(() => {
+    const html = document.documentElement;
+    const block = document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]')!;
+    const kw = Array.from(block.querySelectorAll('code span')).find((s) => s.textContent === 'const')!;
+    const prev = html.dataset.theme;
+    const read = (theme: string) => { html.dataset.theme = theme; return { bg: getComputedStyle(block).backgroundColor, color: getComputedStyle(kw).color }; };
+    const light = read('light'); const dark = read('dark');
+    if (prev) html.dataset.theme = prev;
+    return { light, dark };
+  });
+  assert.notEqual(colors.light.bg, colors.dark.bg);
+  assert.notEqual(colors.light.color, colors.dark.color);
+  const openCodeMenu = async () => {
+    if (await page!.locator('.cw-code-menu').count()) await page!.keyboard.press('Escape');
+    await page!.hover('.editor-host .bn-block-content[data-content-type="codeBlock"]');
+    await page!.waitForSelector('.cw-code-toolbar', { timeout: 3000 });
+    await page!.click('.cw-code-more');
+    await page!.waitForSelector('.cw-code-menu', { timeout: 3000 });
+  };
+  await openCodeMenu();
+  const menuText = await page!.locator('.cw-code-menu').innerText();
+  for (const item of ['全屏模式', '在上方插入区块', '在下方插入区块', '复制代码', '复制区块链接', '删除']) assert.ok(menuText.includes(item), 'menu missing ' + item);
+  await page!.click('.cw-code-menu-item:has-text("全屏模式")');
+  await page!.waitForSelector('.cw-code-fs', { timeout: 3000 });
+  assert.match(await page!.locator('.cw-code-fs-code').innerText(), /console\.log\(answer\)/);
+  await page!.keyboard.press('Escape');
+  await page!.waitForSelector('.cw-code-fs', { state: 'hidden', timeout: 3000 });
+  await openCodeMenu();
+  await page!.click('.cw-code-menu-item:has-text("在上方插入区块")');
+  await page!.waitForFunction(() => document.querySelector('.bn-editor > .bn-block-group > .bn-block-outer .bn-block-content')?.getAttribute('data-content-type') === 'paragraph', undefined, { timeout: 3000 });
+  await context!.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {});
+  await openCodeMenu();
+  await page!.click('.cw-code-menu-item:has-text("复制区块链接")');
+  const blockId = await page!.locator('.editor-host .bn-block-content[data-content-type="codeBlock"]').evaluate((el) => el.closest('.bn-block-outer')?.getAttribute('data-id') || '');
+  const link = await page!.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+  assert.ok(link.endsWith('#block-' + blockId), 'block link: ' + link);
+  await page!.evaluate((hash) => { location.hash = hash; }, '#block-' + blockId);
+  await page!.waitForSelector('.cw-block-linked-ring', { timeout: 3000 });
+  await openCodeMenu();
+  await page!.click('.cw-code-menu-item:has-text("删除")');
+  await page!.waitForFunction(() => !document.querySelector('.editor-host .bn-block-content[data-content-type="codeBlock"]'), undefined, { timeout: 4000 });
+  await page!.keyboard.press('Escape');
+  await page!.evaluate(() => { history.replaceState({}, '', location.pathname); });
 });
