@@ -1,4 +1,4 @@
-const PANEL_BG: Record<string, string> = { blue: '#ecf3fe', purple: '#edecff', gray: '#eeedf0', brown: '#f2e9df', red: '#ffe3e5', orange: '#ffead4', yellow: '#fff5cc', green: '#ebf7f7', pink: '#fde5ef' };
+const PANEL_BG: Record<string, string> = { blue: '#ecf3fe', purple: '#e6e6ff', gray: '#eeedf0', brown: '#f2e9df', red: '#ffe3e5', orange: '#ffead4', yellow: '#fff5cc', green: '#ebf7f7', pink: '#fde5ef' };
 
 /** Mark consecutive colored blocks and image blocks in an editor host (shared by the live editor and read-only previews). */
 const IMAGE_RATIOS: Record<string, number> = { '1:1': 1, '4:3': 4 / 3, '3:2': 3 / 2, '16:9': 16 / 9, '9:16': 9 / 16, '3:4': 3 / 4 };

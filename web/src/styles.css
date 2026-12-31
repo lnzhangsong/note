@@ -1578,3 +1578,116 @@ html[data-theme='dark'] .sidebar-mode-dot.active { background: rgba(255, 255, 25
 
 /* Pill is horizontally centered in the sidebar; expanding keeps its center fixed (grows symmetrically) */
 .sidebar-mode-pill { left: 50%; transform: translateX(-50%); }
+
+/* ================= Craft parity pass (2026-12-31) ================= */
+/* P0-1 page background */
+:root { --bg: #fcfdfe; }
+/* P0-2/3/4/5 page column, title, body typography */
+.doc-page { padding: 40px 44px 150px; }
+.doc-title-input { font-size: 24px; font-weight: 700; line-height: 1.21; letter-spacing: -.2px; }
+.doc-title-block { padding-bottom: 12px; margin-bottom: 17px; border-bottom: 1px solid rgba(228, 228, 229, .5); }
+.editor-body { margin-top: 0; }
+.editor-host .bn-editor { font-size: 16px; line-height: 24px; letter-spacing: -.16px; }
+.editor-host .bn-block-content { padding: 5.5px 0; }
+.editor-host .bn-block-outer .bn-block-content[data-content-type='heading'] { padding-top: 40px; padding-bottom: 4px; line-height: 1.2; letter-spacing: -.2px; }
+.editor-host .bn-block-outer .bn-block-content[data-content-type='heading'][data-level='1'] { font-size: 27px; padding-top: 28px; }
+.editor-host .bn-block-outer .bn-block-content[data-content-type='heading'][data-level='2'] { font-size: 24px; }
+.editor-host .bn-block-outer .bn-block-content[data-content-type='heading'][data-level='3'] { font-size: 21px; }
+.editor-host .bn-block-outer .bn-block-content[data-content-type='heading'][data-level='4'] { font-size: 18px; padding-top: 28px; }
+.editor-host .bn-block-outer .bn-block-content[data-content-type='heading'][data-level='5'], .editor-host .bn-block-outer .bn-block-content[data-content-type='heading'][data-level='6'] { font-size: 16px; padding-top: 22px; }
+.doc-page.sep-line .editor-host .bn-block-outer:not([data-cw-line]) .bn-block-content[data-content-type='divider'] hr { border-top-color: transparent; height: 1px; background-image: linear-gradient(to right, rgba(31, 34, 37, .5) 30%, transparent 0%); background-size: 5px 1px; background-repeat: repeat-x; margin: 18px 0; }
+.doc-page.sep-line .editor-host .bn-block-outer[data-cw-line] .bn-block-content[data-content-type='divider'] hr { background-image: none; }
+.doc-page.theme-page.sep-line .editor-host .bn-block-content[data-content-type='divider'] hr { background-image: linear-gradient(to right, rgba(255, 255, 255, .4) 30%, transparent 0%); }
+/* P0-6 cover / page background paper card */
+.editor-scroll.has-cover .doc-sheet, .editor-scroll.has-page-bg .doc-sheet { width: 780px; max-width: calc(100% - 24px); margin: 40px auto 0; border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .08), 0 2px 6px rgba(0, 0, 0, .04); min-height: 0; }
+.editor-scroll.has-cover .doc-page, .editor-scroll.has-page-bg .doc-page { padding: 26px 36px 150px; }
+/* P1 white card */
+.app-body { padding: 0 8px 0 0; }
+.main { margin: 12px 0 8px 12px; border-radius: 26px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 1px 1px rgba(0, 0, 0, .03), 0 3px 3px rgba(0, 0, 0, .03), 0 6px 6px rgba(0, 0, 0, .03), 0 12px 12px rgba(0, 0, 0, .03), 0 24px 24px rgba(0, 0, 0, .03); }
+.app.doc-mode .main { margin-top: 0; }
+html[data-theme='dark'] .main { box-shadow: 0 0 0 1px rgba(255, 255, 255, .07), 0 12px 32px rgba(0, 0, 0, .5); }
+/* P1 inspector becomes its own 288px column beside the card */
+.main.with-inspector .editor-scroll { margin-right: 0; }
+.side-panel { position: static; flex: 0 0 288px; width: 288px; height: auto; z-index: auto; background: transparent; border-left: none; box-shadow: none; padding: 15px 12px 20px 20px; margin: 0; border-radius: 0 8px 8px 0; box-sizing: border-box; }
+html[data-theme='dark'] .side-panel { background: transparent; }
+.side-panel .inspector-tabs { display: flex; align-items: center; gap: 18px; padding: 0 0 10px; margin: 0 0 10px; border-bottom: none; }
+.side-panel .inspector-tab { background: transparent; border: none; padding: 2px 0; font-size: 13px; font-weight: 500; color: color-mix(in srgb, currentColor 38%, transparent); border-radius: 0; }
+.side-panel .inspector-tab.active { background: transparent; color: color-mix(in srgb, currentColor 88%, transparent); font-weight: 600; box-shadow: none; }
+.side-panel .inspector-close { margin-left: auto; color: color-mix(in srgb, currentColor 45%, transparent); }
+.side-panel .info-tabs { border-radius: 9999px; height: 32px; padding: 3px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.side-panel .info-tab { font-size: 12px; font-weight: 500; border-radius: 9999px; }
+.side-panel .info-tab.active { background: #fff; font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+html[data-theme='dark'] .side-panel .info-tab.active { background: #2e2e33; }
+/* P1 TOC header, tabs, list */
+.app.doc-mode .sidebar.sidebar-toc.doc-toc-panel { padding: 0 10px 10px; }
+.doc-toc-doc { width: 100%; height: 48px; padding: 8px; margin: 0 0 8px; border-radius: 8px; gap: 8px; box-sizing: border-box; }
+.doc-toc-doc-icon { width: 24px; height: 32px; flex: 0 0 24px; border-radius: 0; background: none; font-size: 24px; }
+.doc-toc-doc-title { font-size: 13px; font-weight: 600; }
+.doc-toc-doc-time { font-size: 11px; font-weight: 500; margin-top: 2px; }
+.doc-toc-tabs { width: 100%; height: 32px; border-radius: 9999px; background: color-mix(in srgb, currentColor 4%, transparent); padding: 3px; gap: 0; margin: 0 0 8px; box-sizing: border-box; }
+.doc-toc-tab { flex: 1; width: auto; height: 26px; border-radius: 9999px; padding: 0; background: transparent; color: color-mix(in srgb, currentColor 55%, transparent); }
+.doc-toc-tab.active { background: #fff; color: color-mix(in srgb, currentColor 85%, transparent); box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+.doc-toc-tab svg { width: 22px; height: 22px; }
+html[data-theme='dark'] .doc-toc-tab.active { background: #2e2e33; }
+.doc-toc-label { font-size: 12px; font-weight: 500; padding: 8px 8px 6px; color: color-mix(in srgb, currentColor 40%, transparent); }
+.doc-toc-item { width: 100%; height: 32px; padding: 0 11px 0 6px; border-radius: 8px; font-size: 13px; font-weight: 400; color: color-mix(in srgb, currentColor 85%, transparent); display: flex; align-items: center; gap: 4px; text-align: left; background: transparent; border: none; box-sizing: border-box; }
+.doc-toc-item.active { background: color-mix(in srgb, currentColor 6%, transparent); font-weight: 600; color: color-mix(in srgb, currentColor 92%, transparent); }
+.doc-toc-self { padding-left: 6px; gap: 6px; font-weight: 600; color: color-mix(in srgb, currentColor 85%, transparent); }
+.doc-toc-self.active { background: color-mix(in srgb, currentColor 6%, transparent); }
+.doc-toc-self-icon { width: 16px; height: 16px; flex: 0 0 16px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; overflow: hidden; }
+.doc-toc-heading { padding-left: 6px; }
+.doc-toc-subpage { padding-left: 18px; gap: 8px; }
+.doc-toc-subicon { width: 16px; height: 16px; flex: 0 0 16px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; overflow: hidden; color: color-mix(in srgb, currentColor 55%, transparent); }
+.doc-toc-attach-tabs { display: flex; gap: 4px; padding: 0 4px 4px; }
+.doc-toc-attach-tab { border: none; background: transparent; font-size: 12px; padding: 4px 8px; border-radius: 6px; color: color-mix(in srgb, currentColor 55%, transparent); cursor: pointer; }
+.doc-toc-attach-tab.active { background: color-mix(in srgb, currentColor 7%, transparent); color: color-mix(in srgb, currentColor 90%, transparent); font-weight: 600; }
+/* P1 topbar */
+.app.doc-mode > .doc-topbar { padding: 0 11px; gap: 0; }
+.app.doc-mode > .doc-topbar .topbar-left { gap: 2px; flex: 0 0 auto; }
+.app.doc-mode > .doc-topbar .round-btn { width: 32px; height: 32px; border-radius: 10px; }
+.app.doc-mode .doc-topbar .topbar-left .breadcrumb { display: inline-flex; align-items: center; gap: 6px; position: absolute; left: 50%; transform: translateX(-50%); font-size: 13px; font-weight: 500; color: color-mix(in srgb, currentColor 45%, transparent); white-space: nowrap; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; }
+.app.doc-mode .doc-topbar .breadcrumb .crumb-root { color: color-mix(in srgb, currentColor 42%, transparent); }
+.app.doc-mode .doc-topbar .breadcrumb .crumb-slash { color: color-mix(in srgb, currentColor 28%, transparent); }
+.app.doc-mode .doc-topbar .breadcrumb .crumb-current { color: color-mix(in srgb, currentColor 85%, transparent); }
+.app.doc-mode > .doc-topbar .topbar-actions { margin-left: auto; gap: 6px; }
+.topbar-avatar { width: 32px; height: 32px; border-radius: 50%; flex: 0 0 32px; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #ff8a5b, #f0474b); color: #fff; font-size: 15px; overflow: hidden; }
+.app.doc-mode > .doc-topbar .share-pill { background: transparent; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(26, 28, 30, .08); color: #1a1c1e; font-size: 13px; font-weight: 500; height: 32px; padding: 0 12px; margin-right: 0; gap: 5px; }
+.app.doc-mode > .doc-topbar .share-pill:hover { background: rgba(0, 0, 0, .04); }
+html[data-theme='dark'] .app.doc-mode > .doc-topbar .share-pill { color: #e6e6e6; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.app.doc-mode > .doc-topbar .tool-capsule { background: transparent; border: none; box-shadow: none; padding: 0; gap: 2px; height: 32px; }
+.app.doc-mode > .doc-topbar .tool-capsule .capsule-icon { width: 32px; height: 32px; border-radius: 10px; padding: 0; }
+.app.doc-mode > .doc-topbar .tool-capsule .capsule-icon:hover { background: rgba(0, 0, 0, .05); }
+/* P1 callout */
+.cw-callout { border: none; border-radius: 6px; padding: 10px 14px; }
+.cw-callout .cw-callout-content { font-size: 16px; line-height: 24px; letter-spacing: -.16px; }
+.cw-callout-purple, .cw-callout-blue { background: #e6e6ff; }
+.cw-callout-purple .cw-callout-content, .cw-callout-blue .cw-callout-content { color: #121192; }
+/* P2 page cards: 3 columns filling the 728 column, 144 high */
+.editor-host .bn-block-outer:has(.cw-pagecard) { width: calc((100% - 20px) / 3); height: 144px; margin: 0 10px 0 0; }
+.editor-host .bn-block-outer:has(.cw-pagecard) .cw-pagelink { margin: 0; }
+.editor-host .bn-block-outer:has(.cw-pagecard) .cw-pagecard { height: 144px; min-height: 144px; border-radius: 6px; box-shadow: 0 0 1px rgba(0, 0, 0, .2); }
+@media (max-width: 760px) { .editor-host .bn-block-outer:has(.cw-pagecard) { width: calc(50% - 10px); } }
+
+/* padding fix: doc-mode app-body (override earlier 10px) so card bottom gap is 8 and sidebar reaches the window bottom */
+.app.doc-mode .app-body { padding: 0 8px 0 0; }
+.main { margin: 12px 0 8px 12px; }
+.app.doc-mode .main { margin-top: 0; }
+.main.with-inspector { margin-right: 0; }
+/* page cards: 3 per row with room for inline-block whitespace */
+.editor-host .bn-block-outer:has(.cw-pagecard) { width: calc((100% - 30px) / 3); margin: 0 10px 0 0; }
+
+.doc-page.page-wide { padding-left: 56px; padding-right: 56px; }
+.editor-scroll.has-cover .doc-page.page-wide, .editor-scroll.has-page-bg .doc-page.page-wide { padding: 26px 36px 150px; }
+/* page cards: CSS grid auto-fill columns (3 at 728, 4 at 992, 5 at 1280 like Craft) */
+.editor-host .bn-editor > .bn-block-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); column-gap: 10px; row-gap: 0; align-items: start; }
+.editor-host .bn-editor > .bn-block-group > .bn-block-outer { grid-column: 1 / -1; min-width: 0; }
+.editor-host .bn-editor > .bn-block-group > .bn-block-outer:has(.cw-pagecard) { grid-column: auto; width: auto; height: 144px; margin: 0 0 10px; display: block; }
+
+/* grid layout only for block groups that actually contain page cards (image rows rely on inline-block flow) */
+.editor-host .bn-editor > .bn-block-group:not(:has(.cw-pagecard)) { display: block; }
+
+/* Craft callout/panel parity: #e6e6ff / radius 6 / 10px 14px / #121192 */
+.editor-host .bn-block-outer[data-cw-panel] { border-radius: 6px; padding-left: 14px; padding-right: 14px; }
+.editor-host .bn-block-outer[data-cw-panel='single'] { padding-top: 10px; padding-bottom: 10px; }
+.editor-host .bn-block-outer[data-cw-panel] .bn-block-content[data-content-type='paragraph'] { line-height: 24px; }
+.editor-host .bn-block-content[data-text-color='purple'] { color: #121192; }

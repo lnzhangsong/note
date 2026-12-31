@@ -373,7 +373,8 @@ export default function App() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('format');
   const [insertQuery, setInsertQuery] = useState('');
-  const [tocOpen, setTocOpen] = useState(false);
+  const [tocOpen, setTocOpen] = useState<boolean>(() => { try { return localStorage.getItem('cw-sidebar-mode') === 'toc'; } catch { return false; } });
+  const [tocAttachTab, setTocAttachTab] = useState<'media' | 'links' | 'files'>('media');
   const [tocTab, setTocTab] = useState<'outline' | 'search' | 'attachments'>('outline');
   const [tocActiveId, setTocActiveId] = useState('');
   const [tocQuery, setTocQuery] = useState('');
@@ -419,7 +420,7 @@ export default function App() {
     showToast(e?.message || '操作失败', 'err');
   }, [showToast]);
 
-  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setCommentComposer(null); setReactionFor(null); setCommentText(''); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); setVersionsOpen(false); setTocOpen(false); }, []);
+  const clearDoc = useCallback(() => { setDoc(null); setActiveId(null); setStatus('idle'); setSelCapsule(null); setCapsuleMoreOpen(false); setCommentComposer(null); setReactionFor(null); setCommentText(''); setIconPickerOpen(false); setCoverMenuOpen(false); setMenuOpen(false); setInspectorOpen(false); setLinkPickerOpen(false); setVersionsOpen(false); }, []);
 
   const goHome = useCallback(() => { setTablePickerOpen(false); clearDoc(); syncDocRoute(null, 'push'); }, [clearDoc]);
 
@@ -559,6 +560,10 @@ export default function App() {
       const el = document.querySelector('.editor-host .bn-block-outer[data-id="' + (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id) + '"]') as HTMLElement | null;
       el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     } catch { /* ignore */ }
+  }, []);
+  const jumpToDocTop = useCallback(() => {
+    setTocActiveId('');
+    try { const s = document.querySelector('.editor-scroll') as HTMLElement | null; s?.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* ignore */ }
   }, []);
   const insertPartial = useCallback((block: any) => {
     const ed = editorRef.current;
@@ -1264,12 +1269,13 @@ export default function App() {
     return () => document.removeEventListener('selectionchange', onSel);
   }, [syncActiveFromEditor]);
 
-  useEffect(() => { if (doc?.id) setTocOpen(true); }, [doc?.id]);
+  useEffect(() => { try { localStorage.setItem('cw-sidebar-mode', tocOpen ? 'toc' : 'folder'); } catch { /* ignore */ } }, [tocOpen]);
   const tocOutline = useMemo(() => {
-    const out: { id: string; level: number; text: string }[] = [];
+    const out: { id: string; level: number; text: string; kind: 'heading' | 'page'; icon: string }[] = [];
     const walk = (arr: any[]) => {
       for (const b of arr || []) {
-        if (b?.type === 'heading' && b?.id) out.push({ id: b.id, level: Math.max(1, Math.min(4, Number(b.props?.level) || 1)), text: textOfBlock(b) || '无标题' });
+        if (b?.type === 'heading' && b?.id) out.push({ id: b.id, level: Math.max(1, Math.min(4, Number(b.props?.level) || 1)), text: textOfBlock(b) || '无标题', kind: 'heading', icon: '' });
+        else if (b?.type === 'pageLink' && b?.id) out.push({ id: b.id, level: 0, text: String(b.props?.title || '未命名文档'), kind: 'page', icon: String(b.props?.icon || '') });
         if (Array.isArray(b?.children)) walk(b.children);
       }
     };
@@ -1277,12 +1283,14 @@ export default function App() {
     return out;
   }, [doc?.blocks]);
   const tocAttachments = useMemo(() => {
-    const out: { id: string; kind: string; label: string; url: string }[] = [];
+    const out: { id: string; kind: string; label: string; url: string; cat: 'media' | 'links' | 'files' }[] = [];
     const walk = (arr: any[]) => {
       for (const b of arr || []) {
         if (['image', 'video', 'file', 'audio'].includes(b?.type) && b?.id) {
           const kind = b.type === 'image' ? '图片' : b.type === 'video' ? '视频' : b.type === 'audio' ? '音频' : '文件';
-          out.push({ id: b.id, kind, label: textOfBlock(b) || kind, url: String(b.props?.url || '') });
+          out.push({ id: b.id, kind, label: textOfBlock(b) || kind, url: String(b.props?.url || ''), cat: b.type === 'file' ? 'files' : 'media' });
+        } else if (b?.type === 'pageLink' && b?.id) {
+          out.push({ id: b.id, kind: '页面', label: String(b.props?.title || '未命名文档'), url: '', cat: 'links' });
         }
         if (Array.isArray(b?.children)) walk(b.children);
       }
@@ -1333,12 +1341,12 @@ export default function App() {
   const sheetLum = hexLuminance(baseSheet);
   const themePage = sheetLum !== null ? sheetLum < 128 : (theme === 'dark' && !customPage);
   const sheetBg = baseSheet || (themePage ? '#1f1f1f' : '#fff');
-  const pageBg = ps['page-bg'] || preset?.pageBg || (themePage ? '#161616' : '#f3f1ed');
+  const pageBg = ps['page-bg'] || preset?.pageBg || (themePage ? '#161616' : '#fcfdfe');
   const pageBgImg = ps['page-bg-image'] || '';
   const rawText = ps['text-color'] || preset?.text;
   const rawTextLum = hexLuminance(rawText);
   const textLowContrast = rawTextLum !== null && (themePage ? rawTextLum < 128 : rawTextLum > 180);
-  const textColor = rawText && !textLowContrast ? rawText : (themePage ? '#e8e8e8' : '#1d1d1f');
+  const textColor = rawText && !textLowContrast ? rawText : (themePage ? '#e8e8e8' : '#1f2225');
   const sepStyle = ps['separator-style'] || preset?.separator || 'line';
   const pageWidth = ps['page-width'] || 'regular';
   const spacing = ps['spacing'] || 'dynamic';
@@ -1381,7 +1389,12 @@ export default function App() {
                   {i > 0 ? <span className='crumb-sep'>›</span> : null}
                   <button className='crumb-btn' onClick={() => void openDoc(p.id)}>{p.icon ? p.icon + ' ' : ''}{p.title || '未命名文档'}</button>
                 </span>
-              )) : viewTitle}
+              )) : (
+                <>
+                  {doc.folderId ? (<><span className='crumb-root'>{folders.find((f) => f.id === doc.folderId)?.name || '所有文档'}</span><span className='crumb-slash'>/</span></>) : null}
+                  <span className='crumb-current'>{doc.title || '未命名文档'}</span>
+                </>
+              )}
             </span>
           </div>
           <div className={'save-status ' + status}>
@@ -1389,6 +1402,7 @@ export default function App() {
             {status === 'saving' ? '保存中…' : status === 'saved' ? '已保存' : status === 'error' ? '保存失败' : ''}
           </div>
           <div className='topbar-actions' onClick={(e) => e.stopPropagation()}>
+            <span className='topbar-avatar' title={currentSpace?.name || '我'} aria-hidden='true'>{currentSpace?.icon || (currentSpace?.name || '我').slice(0, 1)}</span>
             <button className='share-pill' title='共享' onClick={() => { setShareCopied(false); setShareOpen(true); }}><Users size={15} /> 共享</button>
             <div className='tool-capsule' onMouseDown={(e) => e.preventDefault()}>
               <button className={'capsule-icon comment-top-btn' + (inspectorOpen && inspectorTab === 'comments' ? ' active' : '')} title='查看评论与回应' aria-label='查看评论与回应' onClick={() => toggleInspector('comments')}><MessageSquarePlus size={17} />{annotations.length ? <span className='comment-count-badge'>{annotations.length}</span> : null}</button>
@@ -1494,30 +1508,35 @@ export default function App() {
                 {tocTab === 'outline' ? (
                   <>
                     <div className='doc-toc-label'>目录</div>
-                    {tocOutline.length ? (
-                      <div className='doc-toc-list'>
-                        {tocOutline.map((h) => (
-                          <button key={h.id} type='button' className={'doc-toc-item doc-toc-level-' + h.level + (tocActiveId === h.id ? ' active' : '')} onClick={() => jumpToTocBlock(h.id)}>{h.level > 1 ? <FileText size={13} /> : null}<span className='doc-toc-text'>{h.text}</span></button>
-                        ))}
-                      </div>
-                    ) : <div className='doc-toc-empty'>暂无标题</div>}
+                    <div className='doc-toc-list'>
+                      <button type='button' className={'doc-toc-item doc-toc-self' + (!tocActiveId ? ' active' : '')} onClick={jumpToDocTop}><span className='doc-toc-self-icon'>{doc.icon || <FileText size={15} />}</span><span className='doc-toc-text'>{doc.title || '未命名文档'}</span></button>
+                      {tocOutline.map((h) => (
+                        h.kind === 'page'
+                          ? <button key={h.id} type='button' className={'doc-toc-item doc-toc-subpage' + (tocActiveId === h.id ? ' active' : '')} onClick={() => jumpToTocBlock(h.id)}><span className='doc-toc-subicon'>{h.icon || <FileText size={15} />}</span><span className='doc-toc-text'>{h.text}</span></button>
+                          : <button key={h.id} type='button' className={'doc-toc-item doc-toc-heading' + (tocActiveId === h.id ? ' active' : '')} onClick={() => jumpToTocBlock(h.id)}><span className='doc-toc-text'>{h.text}</span></button>
+                      ))}
+                      {tocOutline.length === 0 ? <div className='doc-toc-empty'>暂无标题</div> : null}
+                    </div>
                   </>
                 ) : null}
                 {tocTab === 'search' ? (
                   <>
-                    <div className='doc-toc-label'>搜索</div>
-                    <div className='doc-toc-search'><Search size={13} /><input value={tocQuery} onChange={(e) => setTocQuery(e.target.value)} placeholder='在文档中查找' aria-label='在文档中查找' /></div>
-                    {tocQuery.trim() ? (
-                      tocResults.length ? <div className='doc-toc-list'>{tocResults.map((r) => <button key={r.id} type='button' className={'doc-toc-item' + (tocActiveId === r.id ? ' active' : '')} onClick={() => jumpToTocBlock(r.id)}><FileText size={13} /><span className='doc-toc-text'>{r.text}</span></button>)}</div> : <div className='doc-toc-empty'>没有匹配内容</div>
-                    ) : <div className='doc-toc-empty'>输入关键词查找块并跳转</div>}
+                    <div className='doc-toc-label'>查找</div>
+                    <div className='doc-toc-search'><Search size={13} /><input value={tocQuery} onChange={(e) => setTocQuery(e.target.value)} placeholder='在页面上查找文本' aria-label='在文档中查找' /></div>
+                    {tocQuery.trim() && tocResults.length ? <div className='doc-toc-list'>{tocResults.map((r) => <button key={r.id} type='button' className={'doc-toc-item' + (tocActiveId === r.id ? ' active' : '')} onClick={() => jumpToTocBlock(r.id)}><span className='doc-toc-text'>{r.text}</span></button>)}</div> : <div className='doc-toc-empty'>暂无结果</div>}
                   </>
                 ) : null}
                 {tocTab === 'attachments' ? (
                   <>
                     <div className='doc-toc-label'>附件</div>
-                    {tocAttachments.length ? (
+                    <div className='doc-toc-attach-tabs' role='tablist'>
+                      {(['media', 'links', 'files'] as const).map((k) => (
+                        <button key={k} type='button' role='tab' aria-selected={tocAttachTab === k} className={'doc-toc-attach-tab' + (tocAttachTab === k ? ' active' : '')} onClick={() => setTocAttachTab(k)}>{k === 'media' ? '媒体' : k === 'links' ? '链接' : '文件'}</button>
+                      ))}
+                    </div>
+                    {tocAttachments.filter((a) => a.cat === tocAttachTab).length ? (
                       <div className='doc-toc-list'>
-                        {tocAttachments.map((a) => (
+                        {tocAttachments.filter((a) => a.cat === tocAttachTab).map((a) => (
                           <button key={a.id} type='button' className={'doc-toc-item' + (tocActiveId === a.id ? ' active' : '')} onClick={() => jumpToTocBlock(a.id)}><span className='doc-toc-kind'>{a.kind}</span><span className='doc-toc-text'>{a.label}</span></button>
                         ))}
                       </div>
@@ -1534,7 +1553,7 @@ export default function App() {
           <>
             <div className={'editor-scroll' + (doc.cover ? ' has-cover' : '') + (pageBgImg ? ' has-page-bg' : '') + ' spacing-' + spacing} style={doc.cover ? { ...coverStyle(doc.cover), backgroundAttachment: 'scroll' } : pageBgImg ? { backgroundImage: `url(${pageBgImg})`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: pageBg }}>
               <div className='doc-sheet' style={{ background: sheetBg }}>
-              <div className={'doc-page sep-' + sepStyle + (doc.icon ? '' : ' no-icon') + (themePage ? ' theme-page' : ' page-custom')} style={{ ...(pageFont ? { fontFamily: pageFont } : {}), ...({ '--doc-font': pageFont || 'inherit' } as CSSProperties), color: textColor, maxWidth: pageWidth === 'wide' ? 1120 : 800 }}>
+              <div className={'doc-page sep-' + sepStyle + (doc.icon ? '' : ' no-icon') + (themePage ? ' theme-page' : ' page-custom') + (pageWidth === 'wide' ? ' page-wide' : '')} style={{ ...(pageFont ? { fontFamily: pageFont } : {}), ...({ '--doc-font': pageFont || 'inherit' } as CSSProperties), color: textColor, maxWidth: pageWidth === 'wide' ? 1104 : 816 }}>
                 <div className='doc-title-block' onClick={(e) => e.stopPropagation()}>
                   {doc.icon ? (
                     <div className='icon-picker-wrap'>
@@ -1568,6 +1587,45 @@ export default function App() {
               </div>
               </div>
             </div>
+
+          </>
+        ) : docLoadingRoute ? (
+          <div className='editor-scroll' aria-hidden='true'><div className='doc-sheet' /></div>
+        ) : (
+          <div className='gallery-wrap'>
+            <div className='gallery-head'>
+              <div className='gallery-head-left'>
+                <button className='gallery-add' title='新建文档' onClick={() => void createDoc()}><Plus size={20} /></button>
+                <div>
+                  <h1 className='gallery-title'>{search.trim() ? `搜索「${search.trim()}」` : viewTitle}</h1>
+                  <div className='gallery-sub'>{subtitle}</div>
+                </div>
+              </div>
+              <div className='gallery-actions'>
+                <div className='gallery-search'><Search size={14} /><input value={search} onChange={(e) => { const v = e.target.value; setSearch(v); if (v.trim()) { setDoc(null); setActiveId(null); } }} placeholder='搜索全部内容' /></div>
+                <button className='pill-btn' onClick={() => void openTemplates()}><LayoutTemplate size={15} /> 模板</button>
+              </div>
+            </div>
+
+            {filteredDocs.length === 0 ? (
+              <div className='gallery-empty'>
+                <div className='empty-icon'><FileText size={30} /></div>
+                <h2>{search.trim() ? '没有找到匹配的文档' : '开始写点什么'}</h2>
+                <p>{search.trim() ? '换个关键词试试，或者新建一篇文档。' : '新建一篇文档、从模板中心选一个模板，或者导入 Craft 模板 JSON / Markdown / ZIP 导出包。'}</p>
+                <div className='empty-actions'>
+                  <button className='new-btn inline' onClick={() => void createDoc()}><Plus size={17} /> 新建文档</button>
+                  <button className='ghost-btn bordered' onClick={() => void openTemplates()}><LayoutTemplate size={15} /> 模板中心</button>
+                  <button className='ghost-btn bordered' onClick={onPickFile}><Upload size={15} /> 导入文件</button>
+                </div>
+              </div>
+            ) : (
+              <Suspense fallback={<div className='gallery-loading'><Loader2 size={16} className='spin' /> 加载中…</div>}><DocGallery docs={filteredDocs} onOpen={openFromList} theme={theme} /></Suspense>
+            )}
+          </div>
+        )}
+      </main>
+      {doc ? (
+        <>
             {inspectorOpen ? (
               <div className='side-panel inspector-panel' onClick={(e) => e.stopPropagation()}>
                 <div className='inspector-tabs'>
@@ -1881,43 +1939,8 @@ export default function App() {
                 </div>
               </div>
             ) : null}
-
-          </>
-        ) : docLoadingRoute ? (
-          <div className='editor-scroll' aria-hidden='true'><div className='doc-sheet' /></div>
-        ) : (
-          <div className='gallery-wrap'>
-            <div className='gallery-head'>
-              <div className='gallery-head-left'>
-                <button className='gallery-add' title='新建文档' onClick={() => void createDoc()}><Plus size={20} /></button>
-                <div>
-                  <h1 className='gallery-title'>{search.trim() ? `搜索「${search.trim()}」` : viewTitle}</h1>
-                  <div className='gallery-sub'>{subtitle}</div>
-                </div>
-              </div>
-              <div className='gallery-actions'>
-                <div className='gallery-search'><Search size={14} /><input value={search} onChange={(e) => { const v = e.target.value; setSearch(v); if (v.trim()) { setDoc(null); setActiveId(null); } }} placeholder='搜索全部内容' /></div>
-                <button className='pill-btn' onClick={() => void openTemplates()}><LayoutTemplate size={15} /> 模板</button>
-              </div>
-            </div>
-
-            {filteredDocs.length === 0 ? (
-              <div className='gallery-empty'>
-                <div className='empty-icon'><FileText size={30} /></div>
-                <h2>{search.trim() ? '没有找到匹配的文档' : '开始写点什么'}</h2>
-                <p>{search.trim() ? '换个关键词试试，或者新建一篇文档。' : '新建一篇文档、从模板中心选一个模板，或者导入 Craft 模板 JSON / Markdown / ZIP 导出包。'}</p>
-                <div className='empty-actions'>
-                  <button className='new-btn inline' onClick={() => void createDoc()}><Plus size={17} /> 新建文档</button>
-                  <button className='ghost-btn bordered' onClick={() => void openTemplates()}><LayoutTemplate size={15} /> 模板中心</button>
-                  <button className='ghost-btn bordered' onClick={onPickFile}><Upload size={15} /> 导入文件</button>
-                </div>
-              </div>
-            ) : (
-              <Suspense fallback={<div className='gallery-loading'><Loader2 size={16} className='spin' /> 加载中…</div>}><DocGallery docs={filteredDocs} onOpen={openFromList} theme={theme} /></Suspense>
-            )}
-          </div>
-        )}
-      </main>
+        </>
+      ) : null}
       </div>
 
       {templateOpen ? <TemplateModal templates={templates} loading={showLoadingTemplates} usingId={usingTemplateId} onClose={() => setTemplateOpen(false)} onUse={useTemplate} /> : null}

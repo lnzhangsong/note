@@ -271,9 +271,10 @@ test('page cards keep one consistent width across 3-card and 5-card rows', async
   assert.equal(new Set(metrics.map((m) => m.shadow)).size, 1, 'all tones should share one shadow style');
   const rows = await page!.evaluate(() => Array.from(document.querySelectorAll('.cw-pagecard')).map((el) => Math.round(el.getBoundingClientRect().top)));
   assert.equal(rows[0], rows[1]);
-  assert.equal(rows[1], rows[2]);
-  assert.equal(rows[3], rows[7], 'five cards should sit in one row');
-  assert.notEqual(rows[2], rows[3], 'heading starts a new card row');
+  assert.equal(rows[1], rows[2], 'three cards share the first row');
+  assert.ok(rows[3] > rows[0], 'heading starts a new card row');
+  assert.equal(rows[3], rows[6], 'four cards share the next auto-fill row');
+  assert.ok(rows[7] > rows[6], 'the fifth card wraps to a new row');
   await page!.setViewportSize({ width: 1280, height: 860 });
 });
 
@@ -2018,6 +2019,11 @@ test('document outline panel lists headings, searches blocks and jumps to target
   await page!.goto(base + '/doc/' + doc.id);
   await page!.waitForSelector('.editor-host .bn-editor', { timeout: 10000 });
   await page!.waitForTimeout(500);
+  await page!.hover('.sidebar-mode-pill');
+  await page!.waitForTimeout(300);
+  if ((await page!.locator('.sidebar-mode-pill button[title="文档目录"]').getAttribute('aria-selected')) !== 'true') {
+    await page!.click('.sidebar-mode-pill button[title="文档目录"]');
+  }
   await page!.waitForSelector('.doc-toc-panel', { timeout: 3000 });
   const widthToc = await page!.evaluate(() => document.querySelector('.editor-scroll')?.getBoundingClientRect().width || 0);
   assert.equal(await page!.locator('.sidebar-mode-pill').isVisible(), true, 'floating sidebar switch is visible in document view');
@@ -2074,7 +2080,7 @@ test('document outline panel lists headings, searches blocks and jumps to target
   assert.equal(await page!.locator('.doc-toc-doc-title').innerText(), 'E2E 目录面板');
   assert.equal(await page!.locator('.doc-toc-tab').count(), 3);
   const items = await page!.locator('.doc-toc-item').allInnerTexts();
-  assert.deepEqual(items.map((t) => t.trim()), ['开头标题', '第二节', '底部标题']);
+  assert.deepEqual(items.map((t) => t.trim()), ['E2E 目录面板', '开头标题', '第二节', '底部标题']);
 
   await page!.locator('.doc-toc-item', { hasText: '底部标题' }).click();
   await page!.waitForFunction(() => { const s = document.querySelector('.editor-scroll'); const el = document.querySelector('.editor-host .bn-block-outer[data-id="e2e-toc-h3"]'); if (!s || !el) return false; const sr = s.getBoundingClientRect(); const er = el.getBoundingClientRect(); return s.scrollTop > 50 && er.top >= sr.top - 80 && er.top < sr.bottom; }, undefined, { timeout: 4000 });
