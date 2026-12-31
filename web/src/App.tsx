@@ -1201,7 +1201,12 @@ export default function App() {
     return () => document.removeEventListener('selectionchange', onSel);
   }, [syncActiveFromEditor]);
 
-  if (auth === 'checking') return <div className='boot'><Loader2 className='spin' size={22} /><span>正在连接…</span></div>;
+  if (auth === 'checking') return (
+    <div className='app'>
+      <aside className='sidebar' />
+      <main className='main'><div className='boot'><Loader2 className='spin' size={22} /><span>正在连接…</span></div></main>
+    </div>
+  );
   if (auth === 'guest') return <LoginScreen onSuccess={() => setAuth('authed')} />;
 
   const ps = doc?.pageStyle || {};
