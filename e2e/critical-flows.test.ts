@@ -873,3 +873,31 @@ test('table cell context menu inserts and deletes rows and columns', async () =>
   assert.equal(tableBlock?.content?.rows?.[0]?.cells?.length, 2);
   await page!.keyboard.press('Escape');
 });
+
+test('image groups drag to reorder blocks and persist the new order', async () => {
+  const svg = (fill: string) => 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90"><rect width="120" height="90" fill="' + fill + '"/></svg>');
+  const doc = await createDoc('E2E 图片拖拽排序', [
+    { id: 'e2e-img1', type: 'image', props: { url: svg('#f55'), name: 'one.svg' }, children: [] },
+    { id: 'e2e-img2', type: 'image', props: { url: svg('#5f5'), name: 'two.svg' }, children: [] },
+    { id: 'e2e-img3', type: 'image', props: { url: svg('#55f'), name: 'three.svg' }, children: [] },
+  ]);
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.editor-host .bn-block-outer[data-cw-image-row]', { timeout: 10000 });
+  await page!.waitForFunction(() => document.querySelectorAll('.editor-host .bn-block-outer[data-cw-image-row]').length === 3, undefined, { timeout: 5000 });
+  await page!.waitForFunction(() => document.querySelector('.editor-host .bn-block-outer[data-cw-image-row] img')?.getAttribute('draggable') === 'true', undefined, { timeout: 3000 });
+  const getOrder = () => page!.evaluate(() => Array.from(document.querySelectorAll('.editor-host .bn-block-outer[data-cw-image-row]')).map((el) => el.getAttribute('data-id')));
+  const before = await getOrder();
+  const outs = page!.locator('.editor-host .bn-block-outer[data-cw-image-row]');
+  await page!.evaluate(() => document.querySelector('.editor-host .bn-block-outer[data-cw-image-row]')?.scrollIntoView({ block: 'center' }));
+  await page!.waitForTimeout(350);
+  const targetBox = await outs.nth(2).boundingBox();
+  assert.ok(targetBox, 'image target box');
+  await outs.first().locator('img').dragTo(outs.nth(2), { targetPosition: { x: Math.max(10, (targetBox?.width || 100) - 10), y: Math.min(60, (targetBox?.height || 100) / 2) } });
+  await page!.waitForFunction((first) => document.querySelector('.editor-host .bn-block-outer[data-cw-image-row]')?.getAttribute('data-id') !== first, before[0], { timeout: 4000 });
+  const after = await getOrder();
+  assert.deepEqual(after, [before[1], before[2], before[0]]);
+  await page!.waitForTimeout(1400);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  assert.deepEqual(saved.blocks.filter((b: any) => b.type === 'image').map((b: any) => b.id), ['e2e-img2', 'e2e-img3', 'e2e-img1']);
+  await page!.keyboard.press('Escape');
+});

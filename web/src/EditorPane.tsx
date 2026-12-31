@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from 'react';
 import type { DefaultReactSuggestionItem } from '@blocknote/react';
 import { useCreateBlockNote, SuggestionMenuController, getDefaultReactSlashMenuItems } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
@@ -51,7 +51,8 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
   const [linkedRect, setLinkedRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const [cellMenu, setCellMenu] = useState<{ x: number; y: number; blockId: string; rowIndex: number; columnIndex: number } | null>(null);
   const codeHideTimer = useRef<number | null>(null);
- const hostRef = useRef<HTMLDivElement>(null);
+const hostRef = useRef<HTMLDivElement>(null);
+  const dragImageRef = useRef<{ blockId: string; groupEl: Element } | null>(null);
   const [revealed, setRevealed] = useState(false);
   useEffect(() => {
     if (!lightbox) return;
@@ -460,9 +461,62 @@ export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatu
     const columnIndex = Array.from(row.cells).slice(0, cell.cellIndex).reduce((n, c) => n + Math.max(1, c.colSpan || 1), 0);
     setCellMenu({ x: Math.min(window.innerWidth - 200, e.clientX), y: Math.min(window.innerHeight - 240, e.clientY), blockId, rowIndex: row.rowIndex, columnIndex });
   };
+  const clearImageDrop = () => { document.querySelectorAll('.cw-image-drop-before, .cw-image-drop-after').forEach((el) => el.classList.remove('cw-image-drop-before', 'cw-image-drop-after')); };
+  const onEditorDragStartCapture = (e: ReactDragEvent<HTMLDivElement>) => {
+    const img = (e.target as HTMLElement).closest?.('img.bn-visual-media') as HTMLImageElement | null;
+    const outer = img?.closest('.bn-block-outer[data-cw-image-row]') as HTMLElement | null;
+    if (!img || !outer) return;
+    const blockId = outer.getAttribute('data-id') || '';
+    const groupEl = outer.parentElement;
+    if (!blockId || !groupEl) return;
+    dragImageRef.current = { blockId, groupEl };
+    try { if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', blockId); } } catch { /* ignore */ }
+    e.stopPropagation();
+  };
+  const onEditorDragOverCapture = (e: ReactDragEvent<HTMLDivElement>) => {
+    const drag = dragImageRef.current;
+    if (!drag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'; } catch { /* ignore */ }
+    const target = (e.target as HTMLElement).closest?.('.bn-block-outer[data-cw-image-row]') as HTMLElement | null;
+    clearImageDrop();
+    if (!target || target.parentElement !== drag.groupEl) return;
+    if (target.getAttribute('data-id') === drag.blockId) return;
+    const rect = target.getBoundingClientRect();
+    target.classList.add(e.clientX < rect.left + rect.width / 2 ? 'cw-image-drop-before' : 'cw-image-drop-after');
+  };
+  const onEditorDropCapture = (e: ReactDragEvent<HTMLDivElement>) => {
+    const drag = dragImageRef.current;
+    if (!drag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const target = (e.target as HTMLElement).closest?.('.bn-block-outer[data-cw-image-row]') as HTMLElement | null;
+    clearImageDrop();
+    if (!target || target.parentElement !== drag.groupEl) { dragImageRef.current = null; return; }
+    const ids = Array.from(drag.groupEl.children)
+      .filter((el): el is HTMLElement => el instanceof HTMLElement && el.matches('.bn-block-outer[data-cw-image-row]'))
+      .map((el) => el.getAttribute('data-id') || '');
+    const srcIdx = ids.indexOf(drag.blockId);
+    const targetIdx = ids.indexOf(target.getAttribute('data-id') || '');
+    if (srcIdx < 0 || targetIdx < 0 || srcIdx === targetIdx) { dragImageRef.current = null; return; }
+    const rect = target.getBoundingClientRect();
+    let dest = targetIdx + (e.clientX >= rect.left + rect.width / 2 ? 1 : 0);
+    if (srcIdx < dest) dest -= 1;
+    try {
+      if (dest > srcIdx) for (let i = srcIdx; i < dest; i++) (editor as any).moveBlocksDown?.(drag.blockId);
+      else if (dest < srcIdx) for (let i = srcIdx; i > dest; i--) (editor as any).moveBlocksUp?.(drag.blockId);
+    } catch { /* ignore */ }
+    dragImageRef.current = null;
+  };
+  const onEditorDragEnd = () => { dragImageRef.current = null; clearImageDrop(); };
+  const onEditorMouseDownCapture = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const img = (e.target as HTMLElement).closest?.('img.bn-visual-media');
+    if (img && img.closest('.bn-block-outer[data-cw-image-row]')) e.stopPropagation();
+  };
   return (
     <DocNavContext.Provider value={navValue}>
-      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onMouseMove={onEditorMouseMove} onMouseLeave={scheduleCodeHide} onContextMenu={onEditorContextMenu} onDoubleClick={(e) => {
+      <div className='editor-host' ref={hostRef} style={{ visibility: revealed ? 'visible' : 'hidden' }} onMouseMove={onEditorMouseMove} onMouseLeave={scheduleCodeHide} onMouseDownCapture={onEditorMouseDownCapture} onContextMenu={onEditorContextMenu} onDragStartCapture={onEditorDragStartCapture} onDragOverCapture={onEditorDragOverCapture} onDropCapture={onEditorDropCapture} onDragEnd={onEditorDragEnd} onDoubleClick={(e) => {
         const img = (e.target as HTMLElement).closest?.('img.bn-visual-media') as HTMLImageElement | null;
         if (!img) return;
         const imgs = Array.from(hostRef.current?.querySelectorAll('img.bn-visual-media') || []) as HTMLImageElement[];

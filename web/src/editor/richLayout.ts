@@ -2,9 +2,15 @@ const PANEL_BG: Record<string, string> = { blue: '#ecf3fe', purple: '#edecff', g
 
 /** Mark consecutive colored blocks and image blocks in an editor host (shared by the live editor and read-only previews). */
 export function observeRichLayout(rootEl: HTMLElement): () => void {
+  const liveEditor = !!rootEl.closest('.editor-host');
   const mark = () => {
     rootEl.querySelectorAll<HTMLElement>('.bn-block-outer').forEach((o) => {
+      const wasImageRow = o.dataset.cwImageRow !== undefined;
       delete o.dataset.cwPanel; delete o.dataset.cwPanelPad; delete o.dataset.cwImageRow; delete o.dataset.cwImageCols; delete o.dataset.cwImageLast; o.style.removeProperty('--cw-panel-bg');
+      if (wasImageRow && liveEditor) {
+        const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
+        if (img) img.setAttribute('draggable', 'false');
+      }
     });
     rootEl.querySelectorAll<HTMLElement>('.bn-block-group').forEach((groupEl) => {
       let run: { outer: HTMLElement; color: string }[] = [];
@@ -35,6 +41,12 @@ export function observeRichLayout(rootEl: HTMLElement): () => void {
         if (run.length >= 2) {
           const cols = Math.min(run.length, 4);
           run.forEach((o, i) => { o.dataset.cwImageRow = ''; o.dataset.cwImageCols = String(cols); if (i === run.length - 1) o.dataset.cwImageLast = ''; });
+          if (liveEditor) {
+            run.forEach((o) => {
+              const img = o.querySelector<HTMLImageElement>('img.bn-visual-media');
+              if (img) img.setAttribute('draggable', 'true');
+            });
+          }
         }
         run = [];
       };
