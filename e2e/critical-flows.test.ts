@@ -1671,3 +1671,34 @@ test('selection toolbar applies underline and clears inline formatting', async (
   paragraph = saved.blocks.find((b: any) => b.id === 'e2e-inline1');
   assert.doesNotMatch(JSON.stringify(paragraph.content), /"underline":true/);
 });
+
+test('table cell colors use dark variants on dark pages', async () => {
+  const doc = await createDoc('E2E 表格暗色', [
+    { id: 'e2e-tdark1', type: 'table', content: { type: 'tableContent', rows: [{ cells: ['A', 'B'] }, { cells: ['C', 'D'] }] }, children: [] },
+  ], { pageStyle: { 'page-bg': '#161616', 'doc-color': '#1f1f1f', 'text-color': '#e8e8e8' } });
+  await page!.goto(base + '/doc/' + doc.id);
+  await page!.waitForSelector('.doc-page.theme-page .editor-host table', { timeout: 10000 });
+  await page!.locator('.editor-host table').scrollIntoViewIfNeeded();
+  await page!.waitForTimeout(300);
+  await page!.locator('.editor-host table td').first().click({ button: 'right' });
+  await page!.waitForSelector('.cw-table-ctx', { timeout: 3000 });
+  await page!.locator('.cw-table-ctx button:has-text("单元格样式…")').click();
+  await page!.waitForSelector('.cw-table-ctx-style', { timeout: 2000 });
+  const blueSwatch = page!.locator('.cw-table-ctx-style button[aria-label="背景色：蓝色"] .cw-table-color-dot');
+  assert.equal(await blueSwatch.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(42, 64, 88)');
+  await page!.locator('.cw-table-ctx-style button[aria-label="背景色：蓝色"]').click();
+  await page!.waitForTimeout(300);
+  const colors = await page!.locator('.editor-host table td').first().evaluate((el) => { const cs = getComputedStyle(el); return { bg: cs.backgroundColor, fg: cs.color }; });
+  assert.equal(colors.bg, 'rgb(42, 64, 88)');
+  assert.equal(colors.fg, 'rgb(240, 240, 242)');
+  await page!.waitForTimeout(900);
+  const saved = await (await context!.request.get(base + '/api/documents/' + doc.id)).json();
+  const tableBlock = saved.blocks.find((b: any) => b.id === 'e2e-tdark1');
+  assert.match(JSON.stringify(tableBlock?.content || {}), /"backgroundColor":"blue"/);
+  await page!.keyboard.press('Escape');
+  await page!.reload();
+  await page!.waitForSelector('.doc-page.theme-page .editor-host table', { timeout: 10000 });
+  await page!.waitForTimeout(300);
+  const reloaded = await page!.locator('.editor-host table td').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  assert.equal(reloaded, 'rgb(42, 64, 88)');
+});

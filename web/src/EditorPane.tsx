@@ -18,16 +18,16 @@ export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 type LightboxItem = { blockId: string; src: string; alt: string; caption: string };
 type LightboxState = { items: LightboxItem[]; index: number; zoomed: boolean };
 const TABLE_CELL_COLORS = [
-  { value: 'default', label: '默认', hex: 'linear-gradient(135deg, transparent 43%, #c7c7cc 43%, #c7c7cc 57%, transparent 57%)' },
-  { value: 'gray', label: '灰色', hex: '#ebeced' },
-  { value: 'brown', label: '棕色', hex: '#e9e5e3' },
-  { value: 'red', label: '红色', hex: '#fbe4e4' },
-  { value: 'orange', label: '橙色', hex: '#f6e9d9' },
-  { value: 'yellow', label: '黄色', hex: '#fbf3db' },
-  { value: 'green', label: '绿色', hex: '#ddedea' },
-  { value: 'blue', label: '蓝色', hex: '#ddebf1' },
-  { value: 'purple', label: '紫色', hex: '#eae4f2' },
-  { value: 'pink', label: '粉色', hex: '#f4dfeb' },
+  { value: 'default', label: '默认', hex: 'linear-gradient(135deg, transparent 43%, #c7c7cc 43%, #c7c7cc 57%, transparent 57%)', dark: 'linear-gradient(135deg, transparent 43%, #63636a 43%, #63636a 57%, transparent 57%)' },
+  { value: 'gray', label: '灰色', hex: '#ebeced', dark: '#3a3a3c' },
+  { value: 'brown', label: '棕色', hex: '#e9e5e3', dark: '#4b3a2f' },
+  { value: 'red', label: '红色', hex: '#fbe4e4', dark: '#5a2a2e' },
+  { value: 'orange', label: '橙色', hex: '#f6e9d9', dark: '#5a3a1f' },
+  { value: 'yellow', label: '黄色', hex: '#fbf3db', dark: '#564a1d' },
+  { value: 'green', label: '绿色', hex: '#ddedea', dark: '#284a3b' },
+  { value: 'blue', label: '蓝色', hex: '#ddebf1', dark: '#2a4058' },
+  { value: 'purple', label: '紫色', hex: '#eae4f2', dark: '#43325e' },
+  { value: 'pink', label: '粉色', hex: '#f4dfeb', dark: '#573047' },
 ];
 
 export default function EditorPane({ docId, blocks, saveBlocks, onReady, onStatus, onOpenDoc, mentionDocs, skipUnmountSaveRef }: {
@@ -851,6 +851,8 @@ const hostRef = useRef<HTMLDivElement>(null);
       activeColHeader = Boolean(ext?.getHeaderAtHandle?.({ ...cellTarget, axis: 'column' }));
     } catch { /* ignore */ }
   }
+  const hostPage = hostRef.current?.closest('.doc-page') as HTMLElement | null;
+  const isDarkDoc = hostPage ? hostPage.classList.contains('theme-page') : (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark');
   let groupUsesSelection = false;
   let canGroupBlock = false;
   if (blockMenu && blockMenuType !== 'group') {
@@ -926,7 +928,7 @@ const hostRef = useRef<HTMLDivElement>(null);
               <div className='cw-table-color-grid'>
                 {TABLE_CELL_COLORS.map((c) => (
                   <button key={c.value} type='button' className={'cw-table-color-option' + (activeCellBg === c.value ? ' active' : '')} title={'背景色：' + c.label} aria-label={'背景色：' + c.label} onClick={() => runTableCellColor(c.value)}>
-                    <span className='cw-table-color-dot' style={{ background: c.hex }} />
+                    <span className='cw-table-color-dot' style={{ background: isDarkDoc ? c.dark : c.hex }} />
                   </button>
                 ))}
               </div>

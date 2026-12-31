@@ -516,10 +516,20 @@ html[data-theme='dark'] .cw-group-toggle:hover { background: rgba(255, 255, 255,
 .cw-table-color-option { width: 100%; aspect-ratio: 1; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: transparent; cursor: pointer; }
 .cw-table-color-option.active { border-color: var(--accent, #2f6fed); box-shadow: 0 0 0 1px var(--accent, #2f6fed); }
 .cw-table-color-dot { display: block; width: 100%; height: 100%; border: 1px solid rgba(0, 0, 0, .05); border-radius: 5px; }
-html[data-theme='dark'] .doc-page.theme-page td[data-background-color]:not([data-background-color='default']),
-html[data-theme='dark'] .doc-page.theme-page th[data-background-color]:not([data-background-color='default']) { color: #1d1d1f !important; }
-html[data-theme='dark'] .doc-page.theme-page td[data-background-color]:not([data-background-color='default']) *,
-html[data-theme='dark'] .doc-page.theme-page th[data-background-color]:not([data-background-color='default']) * { color: #1d1d1f !important; }
+/* Dark-page variants of the nine table cell backgrounds */
+.doc-page.theme-page td[data-background-color='gray'], .doc-page.theme-page th[data-background-color='gray'] { background-color: #3a3a3c !important; }
+.doc-page.theme-page td[data-background-color='brown'], .doc-page.theme-page th[data-background-color='brown'] { background-color: #4b3a2f !important; }
+.doc-page.theme-page td[data-background-color='red'], .doc-page.theme-page th[data-background-color='red'] { background-color: #5a2a2e !important; }
+.doc-page.theme-page td[data-background-color='orange'], .doc-page.theme-page th[data-background-color='orange'] { background-color: #5a3a1f !important; }
+.doc-page.theme-page td[data-background-color='yellow'], .doc-page.theme-page th[data-background-color='yellow'] { background-color: #564a1d !important; }
+.doc-page.theme-page td[data-background-color='green'], .doc-page.theme-page th[data-background-color='green'] { background-color: #284a3b !important; }
+.doc-page.theme-page td[data-background-color='blue'], .doc-page.theme-page th[data-background-color='blue'] { background-color: #2a4058 !important; }
+.doc-page.theme-page td[data-background-color='purple'], .doc-page.theme-page th[data-background-color='purple'] { background-color: #43325e !important; }
+.doc-page.theme-page td[data-background-color='pink'], .doc-page.theme-page th[data-background-color='pink'] { background-color: #573047 !important; }
+.doc-page.theme-page td[data-background-color]:not([data-background-color='default']),
+.doc-page.theme-page th[data-background-color]:not([data-background-color='default']) { color: #f0f0f2 !important; }
+.doc-page.theme-page td[data-background-color]:not([data-background-color='default']) *,
+.doc-page.theme-page th[data-background-color]:not([data-background-color='default']) * { color: inherit !important; }
 
 /* Comments and reactions */
 .comment-top-btn { position: relative; }
