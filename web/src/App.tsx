@@ -1258,6 +1258,7 @@ export default function App() {
     return () => document.removeEventListener('selectionchange', onSel);
   }, [syncActiveFromEditor]);
 
+  useEffect(() => { if (doc?.id) setTocOpen(true); }, [doc?.id]);
   const tocOutline = useMemo(() => {
     const out: { id: string; level: number; text: string }[] = [];
     const walk = (arr: any[]) => {
@@ -1336,10 +1337,16 @@ export default function App() {
   const insertGroups = INSERT_GROUPS
     .map((g) => ({ ...g, items: insertQueryNorm ? g.items.filter((it) => it.label.toLowerCase().includes(insertQueryNorm)) : g.items }))
     .filter((g) => g.items.length > 0);
+  const sidebarSwitch = doc ? (
+    <div className='sidebar-mode-pill' role='tablist' aria-label='侧栏切换'>
+      <button type='button' role='tab' aria-selected={!tocOpen} title='文件夹' aria-label='文件夹' className={'sidebar-mode-tab' + (!tocOpen ? ' active' : '')} onClick={() => setTocOpen(false)}><Folder size={18} /></button>
+      <button type='button' role='tab' aria-selected={tocOpen} title='文档目录' aria-label='文档目录' className={'sidebar-mode-tab' + (tocOpen ? ' active' : '')} onClick={() => setTocOpen(true)}><FileText size={18} /></button>
+    </div>
+  ) : null;
 
   return (
     <div className='app'>
-      <aside className='sidebar' style={doc && tocOpen ? { display: 'none' } : undefined}>
+      <aside className={'sidebar' + (doc ? ' has-doc-pill' : '')} style={doc && tocOpen ? { display: 'none' } : undefined}>
         <div className='sb-head'>
           <div className='space-switch-wrap' onClick={(e) => e.stopPropagation()}>
             <button className='space-switch' onClick={() => setSpaceMenuOpen((v) => !v)}>
@@ -1411,9 +1418,10 @@ export default function App() {
           <button className='ghost-btn' title='退出' aria-label='退出' onClick={() => void logout()}><LogOut size={15} /></button>
           <input ref={fileRef} type='file' accept='.json,.md,.markdown,.txt,.zip,application/json,text/markdown,text/plain,application/zip' className='hidden-file' onChange={onImportFile} />
         </div>
+        {doc && !tocOpen ? sidebarSwitch : null}
       </aside>
             {doc && tocOpen ? (
-              <aside className='sidebar sidebar-toc doc-toc-panel' aria-label='文档目录'>
+              <aside className='sidebar sidebar-toc doc-toc-panel has-doc-pill' aria-label='文档目录'>
                 <div className='doc-toc-doc'>
                   <span className='doc-toc-doc-icon'>{doc.icon || <FileText size={22} />}</span>
                   <div className='doc-toc-doc-meta'>
@@ -1459,6 +1467,7 @@ export default function App() {
                     ) : <div className='doc-toc-empty'>暂无附件</div>}
                   </>
                 ) : null}
+                {sidebarSwitch}
               </aside>
             ) : null}
 
@@ -1470,7 +1479,6 @@ export default function App() {
               <div className='topbar-left'>
                 <button className='round-btn' title='返回文档列表' onClick={goHome}><ArrowLeft size={18} /></button>
                 <button className={'round-btn' + (inspectorOpen && inspectorTab === 'insert' ? ' active' : '')} title='插入' onClick={() => toggleInspector('insert')}><Plus size={18} /></button>
-                <button className={'round-btn' + (tocOpen ? ' active' : '')} title='目录' aria-label='目录' onClick={() => setTocOpen((v) => !v)}><List size={17} /></button>
                 {parentDoc ? <button className='parent-back-btn' title='返回父页' onClick={() => void openDoc(parentDoc.id)}><ArrowLeft size={13} /> 返回父页</button> : null}
                 <span className={'breadcrumb' + (parentChain.length ? ' has-parent' : '')}>
                   {parentChain.length ? parentChain.map((p, i) => (
