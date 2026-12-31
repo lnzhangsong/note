@@ -1575,3 +1575,6 @@ html[data-theme='dark'] .sidebar-mode-dot.active { background: rgba(255, 255, 25
 
 /* Folder sidebar keeps Craft's layout: footer buttons sit above the floating pill; outline list runs to the bottom */
 .sidebar.has-doc-pill .sb-foot { margin-bottom: 52px; }
+
+/* Pill is horizontally centered in the sidebar; expanding keeps its center fixed (grows symmetrically) */
+.sidebar-mode-pill { left: 50%; transform: translateX(-50%); }

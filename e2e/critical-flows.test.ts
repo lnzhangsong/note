@@ -2032,7 +2032,8 @@ test('document outline panel lists headings, searches blocks and jumps to target
     return { pillLeft: p.left, pillWidth: p.width, pillHeight: p.height, sideCenterX: s.x + s.width / 2, pillBottomGap: s.bottom - p.bottom, inside: p.left >= s.left && p.right <= s.right && p.top >= s.top && p.bottom <= s.bottom, dotsVisible: dots ? getComputedStyle(dots).display !== 'none' : false, tabOpacity: tab ? getComputedStyle(tab).opacity : '1' };
   });
   assert.ok(pillGeo, 'pill and sidebar should exist');
-  assert.ok(Math.abs(pillGeo!.pillLeft - (pillGeo!.sideCenterX - 45)) <= 1, 'collapsed pill left edge is anchored where the expanded pill starts: ' + JSON.stringify(pillGeo));
+  const idleCenter = pillGeo!.pillLeft + pillGeo!.pillWidth / 2;
+  assert.ok(Math.abs(idleCenter - pillGeo!.sideCenterX) <= 1, 'collapsed pill is horizontally centered in the sidebar: ' + JSON.stringify(pillGeo));
   assert.equal(Math.round(pillGeo!.pillWidth), 50, 'pill is collapsed to the small two-dot form by default');
   assert.equal(Math.round(pillGeo!.pillHeight), 24);
   assert.equal(pillGeo!.dotsVisible, true, 'collapsed pill shows the two dots');
@@ -2048,12 +2049,14 @@ test('document outline panel lists headings, searches blocks and jumps to target
     const p = pill.getBoundingClientRect(); const s = side.getBoundingClientRect();
     const dots = pill.querySelector('.sidebar-mode-dots') as HTMLElement | null;
     const tab = pill.querySelector('.sidebar-mode-tab') as HTMLElement | null;
-    return { pillLeft: p.left, pillWidth: p.width, pillHeight: p.height, inside: p.left >= s.left && p.right <= s.right && p.top >= s.top && p.bottom <= s.bottom, dotsVisible: dots ? getComputedStyle(dots).display !== 'none' : false, tabOpacity: tab ? getComputedStyle(tab).opacity : '1' };
+    return { pillLeft: p.left, pillWidth: p.width, pillHeight: p.height, sideCenterX: s.x + s.width / 2, inside: p.left >= s.left && p.right <= s.right && p.top >= s.top && p.bottom <= s.bottom, dotsVisible: dots ? getComputedStyle(dots).display !== 'none' : false, tabOpacity: tab ? getComputedStyle(tab).opacity : '1' };
   });
   assert.ok(hoverGeo, 'hover pill exists');
   assert.equal(Math.round(hoverGeo!.pillWidth), 90, 'hover expands the pill to the full tab width');
   assert.equal(Math.round(hoverGeo!.pillHeight), 45, 'hover expands the pill to the full tab height');
-  assert.ok(Math.abs(hoverGeo!.pillLeft - pillGeo!.pillLeft) <= 1, 'left edge must not move on hover: ' + JSON.stringify({ idle: pillGeo, hover: hoverGeo }));
+  const hoverCenter = hoverGeo!.pillLeft + hoverGeo!.pillWidth / 2;
+  assert.ok(Math.abs(hoverCenter - hoverGeo!.sideCenterX) <= 1, 'expanded pill stays horizontally centered: ' + JSON.stringify(hoverGeo));
+  assert.ok(Math.abs(hoverCenter - idleCenter) <= 1, 'center point must not move on hover: ' + JSON.stringify({ idleCenter, hoverCenter }));
   assert.equal(hoverGeo!.dotsVisible, false, 'dots give way to the full icons on hover');
   assert.equal(hoverGeo!.tabOpacity, '1', 'tab icons appear on hover');
   assert.equal(await page!.locator('aside.sidebar.doc-toc-panel').count(), 1, 'outline lives in the left sidebar slot');
