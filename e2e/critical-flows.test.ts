@@ -139,7 +139,7 @@ test('block layout persists after reload and custom-color stub is gone', async (
   await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 布局页'), undefined, { timeout: 10000 });
   await page!.waitForSelector('.bn-block-outer[data-id="e2e-l1"]', { timeout: 10000 });
   await page!.click('.bn-inline-content');
-  await page!.click('.tool-capsule .capsule-text');
+  await page!.click('.tool-capsule .capsule-icon[title="格式"]');
   await page!.waitForSelector('button[title="大布局"]', { timeout: 5000 });
   assert.equal(await page!.locator('.fmt-color-custom').count(), 0);
   await page!.click('button[title="大布局"]');
@@ -220,7 +220,7 @@ test('format panel reflects the selection and keeps it after formatting', async 
   await page!.goto(base + '/doc/' + doc.id);
   await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 格式联动页'), undefined, { timeout: 10000 });
   await page!.waitForSelector('.bn-inline-content', { timeout: 10000 });
-  await page!.click('.tool-capsule .capsule-text');
+  await page!.click('.tool-capsule .capsule-icon[title="格式"]');
   await page!.waitForSelector('.format-tab', { timeout: 5000 });
   await page!.click('.bn-inline-content');
   await page!.keyboard.press('ControlOrMeta+A');
@@ -239,7 +239,7 @@ test('format panel reflects the selection and keeps it after formatting', async 
   await page!.waitForTimeout(1200);
   await page!.reload();
   await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 格式联动页'), undefined, { timeout: 10000 });
-  await page!.click('.tool-capsule .capsule-text');
+  await page!.click('.tool-capsule .capsule-icon[title="格式"]');
   await page!.waitForSelector('.format-tab', { timeout: 5000 });
   await page!.click('.bn-inline-content');
   await page!.keyboard.press('ControlOrMeta+A');
@@ -322,7 +322,7 @@ test('topbar capsule hides while the inspector is open and can be closed from th
   await page!.goto(base + '/doc/' + doc.id);
   await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 检查器开关页'), undefined, { timeout: 10000 });
   await page!.waitForSelector('.tool-capsule', { timeout: 5000 });
-  await page!.click('.tool-capsule .capsule-text');
+  await page!.click('.tool-capsule .capsule-icon[title="格式"]');
   await page!.waitForSelector('.inspector-panel', { timeout: 5000 });
   assert.equal(await page!.locator('.tool-capsule').isVisible(), false, 'format capsule should hide when inspector is open');
   await page!.click('.inspector-close');
@@ -335,7 +335,7 @@ test('focus decoration can be toggled off again', async () => {
   await page!.goto(base + '/doc/' + doc.id);
   await page!.waitForFunction(() => document.querySelector('.doc-title-input')?.value?.includes('E2E 焦点装饰页'), undefined, { timeout: 10000 });
   await page!.waitForSelector('.bn-inline-content', { timeout: 10000 });
-  await page!.click('.tool-capsule .capsule-text');
+  await page!.click('.tool-capsule .capsule-icon[title="格式"]');
   await page!.waitForSelector('.format-tab', { timeout: 5000 });
   await page!.click('.bn-inline-content');
   const focusBtn = 'button[title^="焦点装饰"]';
@@ -371,7 +371,7 @@ test('task list matches Craft alignment and can be cancelled', async () => {
   assert.ok(alignment!.checkboxRight <= alignment!.taskLeft + 1, 'checkbox should sit directly left of the text');
   assert.ok(Math.abs(alignment!.checkboxCenterY - alignment!.textCenterY) <= 1.5, `checkbox should be vertically centered with the text line: ${JSON.stringify(alignment)}`);
 
-  await page!.click('.tool-capsule .capsule-text');
+  await page!.click('.tool-capsule .capsule-icon[title="格式"]');
   await page!.waitForSelector('.format-tab', { timeout: 5000 });
   await page!.click('.bn-block-content[data-content-type="checkListItem"] .bn-inline-content');
   await page!.waitForFunction(() => document.querySelector('button[title="任务列表"]')?.classList.contains('active'), undefined, { timeout: 3000 });

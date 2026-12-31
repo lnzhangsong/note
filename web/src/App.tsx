@@ -3,7 +3,7 @@ import type { ChangeEvent, CSSProperties, FormEvent, ReactNode } from 'react';
 import { unzipSync } from 'fflate';
 import {
   AlertCircle, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Bold, Check, ChevronDown, ChevronRight, Code, Copy, Database, Download, ExternalLink, Feather, FilePlus, FileText, Folder, FolderOpen, FolderPlus, Hash, Image as ImageIcon, Inbox, IndentDecrease, IndentIncrease, Info, Italic,
-  History, LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Monitor, Moon, MoreHorizontal, Palette, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Underline, Eraser, Upload, Users, Workflow, X,
+  History, LayoutTemplate, Link, List, ListOrdered, ListTodo, Loader2, LogOut, MessageSquarePlus, Monitor, Moon, MoreHorizontal, Palette, Pencil, Plus, Search, Sigma, Smile, SmilePlus, Star, Strikethrough, Sun, Trash2, Type, Underline, Eraser, Upload, Users, Workflow, X,
 } from 'lucide-react';
 import { api, ApiError } from './api';
 import { docPath, parseDocRoute } from './routing';
@@ -1349,12 +1349,12 @@ export default function App() {
                 {status === 'saving' ? '保存中…' : status === 'saved' ? '已保存' : status === 'error' ? '保存失败' : ''}
               </div>
               <div className='topbar-actions' onClick={(e) => e.stopPropagation()}>
-                <button className='round-btn comment-top-btn' title='查看评论与回应' aria-label='查看评论与回应' onClick={() => toggleInspector('comments')}><MessageSquarePlus size={17} />{annotations.length ? <span className='comment-count-badge'>{annotations.length}</span> : null}</button>
                 <button className='share-pill' title='共享' onClick={() => { setShareCopied(false); setShareOpen(true); }}><Users size={15} /> 共享</button>
                 <div className='tool-capsule' onMouseDown={(e) => e.preventDefault()}>
-                  <button className='capsule-text' onClick={() => toggleInspector('format')}>格式</button>
-                  <button className='capsule-icon' title='样式' onClick={() => toggleInspector('style')}><Palette size={16} /></button>
-                  <button className='capsule-icon' title='信息' onClick={() => toggleInspector('info')}><Info size={16} /></button>
+                  <button className={'capsule-icon comment-top-btn' + (inspectorOpen && inspectorTab === 'comments' ? ' active' : '')} title='查看评论与回应' aria-label='查看评论与回应' onClick={() => toggleInspector('comments')}><MessageSquarePlus size={17} />{annotations.length ? <span className='comment-count-badge'>{annotations.length}</span> : null}</button>
+                  <button className={'capsule-icon' + (inspectorOpen && inspectorTab === 'format' ? ' active' : '')} title='格式' aria-label='格式' onClick={() => toggleInspector('format')}><Type size={17} /></button>
+                  <button className={'capsule-icon' + (inspectorOpen && inspectorTab === 'style' ? ' active' : '')} title='样式' aria-label='样式' onClick={() => toggleInspector('style')}><Palette size={16} /></button>
+                  <button className={'capsule-icon' + (inspectorOpen && inspectorTab === 'info' ? ' active' : '')} title='信息' aria-label='信息' onClick={() => toggleInspector('info')}><Info size={16} /></button>
                 </div>
                 <input ref={coverFileRef} type='file' accept='image/*' className='hidden-file' onChange={onCoverFile} />
               </div>

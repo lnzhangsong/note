@@ -1436,3 +1436,9 @@ html, body { touch-action: pan-x pan-y; }
 .main.with-inspector .doc-topbar { right: auto; margin-right: 300px; }
 .doc-topbar.over-cover .breadcrumb.has-parent { display: inline-flex; color: inherit; }
 .doc-topbar.scrolled { background: var(--cw-topbar-bg, #fff); border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent); box-shadow: none; backdrop-filter: none; }
+
+/* Topbar capsule: comment + format/style/info together, icon-only controls */
+.tool-capsule .comment-top-btn { position: relative; }
+.tool-capsule .comment-count-badge { top: -1px; right: -1px; min-width: 14px; height: 14px; font-size: 9px; }
+.tool-capsule .capsule-icon.active { background: rgba(0, 0, 0, .08); color: #1d1d1f; }
+html[data-theme='dark'] .tool-capsule .capsule-icon.active { background: rgba(255, 255, 255, .13); color: #fff; }
